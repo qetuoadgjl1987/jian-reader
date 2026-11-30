@@ -37,7 +37,7 @@ it('损坏 JSON 或不支持的数据版本会保留异常文件并使用默认�
   expect(store.warning).toContain('损坏'); expect(store.state).toEqual(defaults());
   expect((await fs.readdir(dir)).some((name) => name.startsWith('state.json.corrupt-'))).toBe(true);
   await store.flush(); expect(JSON.parse(await fs.readFile(store.filename, 'utf8'))).toEqual(defaults());
-  expect(() => validateState({ ...defaults(), schemaVersion: 3 })).toThrow();
+  expect(() => validateState({ ...defaults(), schemaVersion: 99 })).toThrow();
 });
 it('校验记录身份、范围和锚点，未知文件不能写入', async () => {
   const store = new StateStore(await directory()), a = record('a.txt'); store.opened(a);
@@ -70,7 +70,7 @@ it('旧版状态无损迁移为书库，字号、最近书籍和进度保持不�
   const { format, bookmarks, ...old } = a;
   await fs.writeFile(path.join(dir, 'state.json'), JSON.stringify({ schemaVersion: 1, fontSize: 24, recent: { id: a.id, path: a.path }, files: { [a.id]: old } }));
   const store = new StateStore(dir); await store.load();
-  expect(store.warning).toBeUndefined(); expect(store.state.schemaVersion).toBe(2); expect(store.state.fontSize).toBe(24);
+  expect(store.warning).toBeUndefined(); expect(store.state.schemaVersion).toBe(3); expect(store.state.fontSize).toBe(24);
   expect((await fs.readdir(dir)).some((name) => name.startsWith('state.json.v1-backup-'))).toBe(true);
   expect(store.library()[0]).toMatchObject({ name: 'legacy.txt', format: 'txt', anchor: a.anchor, bookmarks: [] });
   expect(store.state.preferences.sidebarVisible).toBe(true);
@@ -83,7 +83,7 @@ it('书签分别保存、去重、删除；界面偏好和计时状态跨启动�
   store.bookmark({ action: 'add', fileId: b.id, anchor: { offset: 2, top: 0.75 }, label: '第三页' });
   expect(store.state.files[a.id].bookmarks).toHaveLength(1); expect(store.state.files[b.id].bookmarks[0].anchor.top).toBe(0.75);
   store.preferences({ sidebarVisible: false, pdfScale: 1.2 }); store.state.timer = { elapsedMs: 3456, alarmAt: Date.now() + 60000 }; await store.flush();
-  const restored = new StateStore(dir); await restored.load(); expect(restored.state.preferences).toEqual({ sidebarVisible: false, pdfScale: 1.2 }); expect(restored.state.timer).toEqual(store.state.timer);
+  const restored = new StateStore(dir); await restored.load(); expect(restored.state.preferences).toEqual({ ...defaults().preferences, sidebarVisible: false, pdfScale: 1.2 }); expect(restored.state.timer).toEqual(store.state.timer);
   const mark = restored.state.files[a.id].bookmarks[0]; restored.bookmark({ action: 'remove', fileId: a.id, bookmarkId: mark.id });
   expect(restored.state.files[a.id].bookmarks).toHaveLength(0); expect(restored.state.files[b.id].bookmarks).toHaveLength(1);
   for (const input of [{ action: 'add', fileId: 'unknown', anchor: { offset: 1, top: 0 }, label: 'x' }, { action: 'add', fileId: a.id, anchor: { offset: NaN, top: 0 }, label: 'x' }, { action: 'remove', fileId: a.id, bookmarkId: 'unknown' }]) expect(() => store.bookmark(input)).toThrow();

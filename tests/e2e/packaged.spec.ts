@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { launch, temporary, select, close, scroll, topOffset, visibleOffset, novel } from './helpers';
-import { makeEpub, makePdf } from '../fixtures/books';
+import { makeEpub, makePdf, makeRichEpub } from '../fixtures/books';
 test('Windows 打包/安装产物：文件访问、数据目录、字号与重启进度', async () => {
   const executablePath = process.env.READER_PACKAGED_EXE || path.resolve('release/win-unpacked/简读.exe');
   await fs.access(executablePath);
@@ -12,7 +12,7 @@ test('Windows 打包/安装产物：文件访问、数据目录、字号与重�
   try {
     running = await launch(data, executablePath);
     expect(await running.app.evaluate(({ app }) => app.isPackaged)).toBe(true);
-    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.1.0');
+    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.2.0');
     expect(await running.app.evaluate(({ app }) => app.getPath('userData'))).toBe(data);
     await select(running.app, running.page, filename); await scroll(running.page, 15000);
     expect(await topOffset(running.page)).toBeGreaterThan(1000);
@@ -31,6 +31,22 @@ test('Windows 打包/安装产物：文件访问、数据目录、字号与重�
     if (running) await running.app.close().catch(() => {});
     await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+});
+test('1.2 产物离线图文、目录、全文搜索、主题及书签跨启动', async () => {
+  const executablePath = process.env.READER_PACKAGED_EXE || path.resolve('release/win-unpacked/简读.exe');
+  const directory = await temporary(), data = path.join(directory, 'data'), filename = path.join(directory, '离线图文.epub'); await fs.mkdir(data); await fs.writeFile(filename, makeRichEpub());
+  let running: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    running = await launch(data, executablePath); await running.page.context().setOffline(true);
+    await select(running.app, running.page, filename); await expect(running.page.getByRole('img', { name: '山间插图' })).toBeVisible(); expect(await running.page.getByRole('img', { name: '山间插图' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await running.page.getByRole('tab', { name: '目录', exact: true }).click(); await expect(running.page.locator('.toc-list').first()).toContainText('开篇目录');
+    await running.page.keyboard.press('Control+f'); await running.page.getByLabel('书内搜索关键词').fill('乙第01499段'); await expect(running.page.getByLabel('搜索结果数量')).toHaveText('1 / 1'); await expect(running.page.locator('mark.search-hit')).toBeInViewport();
+    await running.page.getByRole('button', { name: '关闭搜索' }).click(); await running.page.getByRole('button', { name: '添加书签', exact: true }).click(); await expect(running.page.locator('.toast')).toContainText('已收藏');
+    await running.page.getByRole('button', { name: '排版与主题', exact: true }).click(); await running.page.getByLabel('主题', { exact: true }).selectOption('dark'); await running.page.getByLabel('正文行距').selectOption('2.3'); await running.page.getByRole('button', { name: '关闭阅读设置' }).click();
+    await close(running.app); running = undefined;
+    running = await launch(data, executablePath); await expect(running.page.locator('.app-shell')).toHaveAttribute('data-theme', 'dark'); await running.page.getByRole('tab', { name: /^书签/ }).click(); await expect(running.page.locator('.bookmark-jump')).toHaveCount(1); await running.page.locator('.bookmark-jump').click(); await expect(running.page.locator('.text-block').filter({ hasText: '乙第01499段' })).toBeInViewport();
+    await close(running.app); running = undefined;
+  } finally { if (running) await running.app.close().catch(() => {}); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
 test('Windows 产物包含 EPUB 依赖、PDF 工作线程与字体，书库、书签、计时跨启动可用', async () => {
   const executablePath = process.env.READER_PACKAGED_EXE || path.resolve('release/win-unpacked/简读.exe');

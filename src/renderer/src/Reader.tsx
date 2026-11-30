@@ -1,11 +1,13 @@
 import { forwardRef, useRef, useLayoutEffect, useImperativeHandle, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Anchor, ReaderDocument } from '../../shared/types';
+import type { Anchor, ReaderDocument, Preferences, TextBlock } from '../../shared/types';
 import { blockAt, clampAnchor } from '../../core/position';
+import type { SearchMatch } from '../../core/search';
+import { textRange } from './domPosition';
 
-export interface ReaderHandle { capture(): Anchor; restore(anchor: Anchor): void }
-interface Props { document: ReaderDocument; fontSize: number; onPosition(anchor: Anchor): void }
-export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document: book, fontSize, onPosition }, ref) {
+export interface ReaderHandle { capture(): Anchor; restore(anchor: Anchor): void; search?(query: string, cancelled: () => boolean): Promise<SearchMatch[]>; reveal?(match: SearchMatch): void }
+interface Props { document: ReaderDocument; fontSize: number; preferences: Preferences; matches: SearchMatch[]; onLink(target: Anchor): void; onPosition(anchor: Anchor): void }
+export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document: book, fontSize, preferences, matches, onLink, onPosition }, ref) {
   const viewport = useRef<HTMLDivElement>(null);
   const anchor = useRef<Anchor>(book.anchor);
   const restoring = useRef(true);
@@ -19,7 +21,8 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     estimateSize: (index) => {
       const columns = Math.max(8, Math.floor(width.current / fontSize));
       const lines = book.blocks[index].text.split('\n');
-      return Math.max(1, lines.reduce((sum, line, i) => sum + (i === lines.length - 1 && !line ? 0 : Math.max(1, Math.ceil(line.length / columns))), 0)) * fontSize * 1.9;
+      if (book.blocks[index].image) return 300;
+      return Math.max(1, lines.reduce((sum, line, i) => sum + (i === lines.length - 1 && !line ? 0 : Math.max(1, Math.ceil(line.length / columns))), 0)) * fontSize * preferences.lineHeight;
     },
     overscan: 3,
     // Anchor restoration applies its own correction when measurements settle.
@@ -31,11 +34,11 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     const top = viewport.current.getBoundingClientRect().top;
     const nodes = [...viewport.current.querySelectorAll<HTMLElement>('[data-block]')];
     const node = nodes.find((element) => element.getBoundingClientRect().bottom > top + 2 && element.getBoundingClientRect().top < viewport.current!.getBoundingClientRect().bottom);
-    if (!node?.firstChild || node.firstChild.nodeType !== Node.TEXT_NODE) return anchor.current;
-    const index = Number(node.dataset.block), text = node.firstChild;
-    const range = window.document.createRange();
-    const rectAt = (offset: number) => { range.setStart(text, offset); range.setEnd(text, Math.min(offset + 1, text.textContent!.length)); return range.getBoundingClientRect(); };
-    let lo = 0, hi = Math.max(0, text.textContent!.length - 1);
+    if (!node) return anchor.current;
+    const index = Number(node.dataset.block);
+    if (book.blocks[index].image) { anchor.current = { offset: book.blocks[index].start, top: node.getBoundingClientRect().top - top }; return anchor.current; }
+    const rectAt = (offset: number) => textRange(node, offset)?.getBoundingClientRect() || node.getBoundingClientRect();
+    let lo = 0, hi = Math.max(0, book.blocks[index].text.length - 1);
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
       if (rectAt(mid).bottom <= top + 2) lo = mid + 1; else hi = mid;
@@ -56,14 +59,13 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     const correct = () => {
       if (token !== generation.current || !viewport.current) return;
       const node = viewport.current.querySelector<HTMLElement>(`[data-block="${index}"]`);
-      if (node?.firstChild && node.firstChild.nodeType === Node.TEXT_NODE) {
+      if (node) {
         // Index alignment is only used to mount the block. From here, the
         // character range owns positioning, so the two corrections cannot fight.
         virtualizer.cancelScroll();
-        const range = window.document.createRange();
-        const local = Math.min(node.firstChild.textContent!.length - 1, Math.max(0, target.offset - book.blocks[index].start));
-        range.setStart(node.firstChild, local); range.setEnd(node.firstChild, local + 1);
-        const delta = range.getBoundingClientRect().top - viewport.current.getBoundingClientRect().top - target.top;
+        const range = textRange(node, Math.max(0, target.offset - book.blocks[index].start));
+        const rect = book.blocks[index].image ? node.getBoundingClientRect() : range?.getBoundingClientRect() || node.getBoundingClientRect();
+        const delta = rect.top - viewport.current.getBoundingClientRect().top - target.top;
         if (Math.abs(delta) > 1) { viewport.current.scrollTop += delta; stable = 0; } else stable++;
       } else virtualizer.scrollToIndex(index, { align: 'start' });
       if (++attempts < 24 && stable < 4) frame.current = requestAnimationFrame(correct);
@@ -77,7 +79,7 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     const element = viewport.current!;
     width.current = element.querySelector<HTMLElement>('.reader-page')!.clientWidth;
     virtualizer.measure(); restore(anchor.current);
-  }, [fontSize, book.id]); // The virtualizer instance changes as measured rows update.
+  }, [fontSize, preferences.lineHeight, preferences.fontFamily, preferences.readingWidth, book.id]);
 
   useLayoutEffect(() => {
     const page = viewport.current!.querySelector<HTMLElement>('.reader-page')!;
@@ -102,10 +104,32 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     if (!restoring.current) return;
     generation.current++; cancelAnimationFrame(frame.current); restoring.current = false;
   };
+  const textContent = (block: TextBlock, start = 0, end = block.text.length) => {
+    const hits = matches.filter((match) => match.offset < block.start + end && match.offset + match.length > block.start + start);
+    if (!hits.length && !block.links?.length) return block.text.slice(start, end);
+    const boundaries = new Set([start, end]);
+    for (const hit of hits) { boundaries.add(Math.max(start, hit.offset - block.start)); boundaries.add(Math.min(end, hit.offset + hit.length - block.start)); }
+    for (const link of block.links || []) if (link.start < end && link.end > start) { boundaries.add(Math.max(start, link.start)); boundaries.add(Math.min(end, link.end)); }
+    const sorted = [...boundaries].sort((a, b) => a - b);
+    return sorted.slice(0, -1).map((from, index) => {
+      const to = sorted[index + 1], link = block.links?.find((item) => item.start <= from && item.end >= to);
+      const highlighted = hits.some((hit) => hit.offset <= block.start + from && hit.offset + hit.length >= block.start + to);
+      const text = highlighted ? <mark className="search-hit">{block.text.slice(from, to)}</mark> : block.text.slice(from, to);
+      return link ? <a key={from} href="#" onClick={(event) => { event.preventDefault(); const target = book.destinations?.[link.target]; if (target) onLink(target); }}>{text}</a> : <span key={from}>{text}</span>;
+    });
+  };
+  const content = (block: TextBlock) => {
+    if (block.image) return <>{block.image.src ? <img src={block.image.src} alt={block.image.alt} onLoad={() => { virtualizer.measure(); restore(anchor.current); }} /> : <span className="missing-image">插图无法显示</span>}<span className="image-caption">{block.text}</span></>;
+    if (block.cells) {
+      let at = 0;
+      return <><div className="rich-table" role="table">{block.cells.map((row, i) => <div role="row" key={i}>{row.map((cell, j) => { const start = at; at += cell.length + (j < row.length - 1 ? 1 : 0); return <span role="cell" key={j}>{textContent(block, start, at)}</span>; })}{i < block.cells!.length - 1 ? (at++, '\n') : ''}</div>)}</div>{'\n\n'}</>;
+    }
+    return textContent(block);
+  };
   return <div className="reader-viewport" ref={viewport} tabIndex={0} aria-label="正文阅读区" onScroll={scroll} onWheel={interruptRestore} onPointerDown={interruptRestore} onTouchStart={interruptRestore} onKeyDown={(event) => { if (['PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp', ' '].includes(event.key)) interruptRestore(); }}>
-    <article className="reader-page" style={{ fontSize }} aria-label={book.name}>
+    <article className="reader-page" style={{ fontSize, lineHeight: preferences.lineHeight, maxWidth: preferences.readingWidth, fontFamily: preferences.fontFamily === 'sans' ? '"Segoe UI", "Microsoft YaHei", sans-serif' : undefined }} aria-label={book.name}>
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-        {virtualizer.getVirtualItems().map((item) => <div key={item.key} ref={virtualizer.measureElement} data-index={item.index} data-block={item.index} data-start={book.blocks[item.index].start} data-end={book.blocks[item.index].end} className="text-block" style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}>{book.blocks[item.index].text}</div>)}
+        {virtualizer.getVirtualItems().map((item) => <div key={item.key} ref={virtualizer.measureElement} data-index={item.index} data-block={item.index} data-start={book.blocks[item.index].start} data-end={book.blocks[item.index].end} className={`text-block ${book.blocks[item.index].kind || ''}`} role={book.blocks[item.index].kind === 'heading' ? 'heading' : undefined} aria-level={book.blocks[item.index].level} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}>{content(book.blocks[item.index])}</div>)}
       </div>
       <div className="end-mark" aria-hidden="true">· · ·</div>
     </article>

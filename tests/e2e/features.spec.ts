@@ -88,12 +88,13 @@ test('旧版本数据迁移、受限书库读取与损坏新格式的恢复', as
   const running = await launch(directory); app = running.app; const { page } = running; await expect(page.getByLabel('当前字号')).toHaveText('24'); await expect.poll(() => visibleOffset(page, 1500)).toBe(true);
   await expect(page.getByRole('button', { name: '阅读 旧书.txt', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '添加书签', exact: true }).click(); await expect(page.locator('.toast')).toContainText('已收藏');
-  await fs.appendFile(filename, '\n正文已经更新'); await select(app, page, filename); await expect(page.getByRole('alert')).toContainText('重置旧书签');
-  await page.getByRole('tab', { name: /^书签/ }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(0);
+  await fs.appendFile(filename, '\n正文已经更新'); await select(app, page, filename); await expect(page.getByRole('alert')).toContainText('备份保留');
+  await page.getByRole('tab', { name: /^书签/ }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(1);
+  await page.getByRole('button', { name: '重置进度与书签', exact: true }).click(); await page.getByRole('button', { name: '确认重置', exact: true }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(0);
   expect((await page.evaluate((path) => window.reader.openLibrary(path), filename)).status).toBe('error');
   for (const [name, content, message] of [['损坏.epub', 'broken', 'EPUB'], ['损坏.pdf', '%PDF-1.7\nbroken', 'PDF'], ['未知.mobi', 'broken', 'TXT、EPUB 或 PDF']]) {
     const target = path.join(directory, name); await fs.writeFile(target, content); await select(app, page, target); await expect(page.getByRole('alert')).toContainText(message);
   }
   await select(app, page, filename); await expect(page.locator('.text-block').first()).toContainText('故事还很长');
-  await close(app); app = undefined; expect((await state(directory)).schemaVersion).toBe(2);
+  await close(app); app = undefined; expect((await state(directory)).schemaVersion).toBe(3);
 });

@@ -45,7 +45,7 @@ function assertAcceptanceCoverage(productMarkdown, planMarkdown) {
 }
 
 function assertIncrementalCoverage(planMarkdown) {
-  const incremental = section(planMarkdown, '## 10. 后续增量需求（已确认，待实现）');
+  const incremental = section(planMarkdown, '## 10. 后续增量需求（1.2 已实现）');
   const expected = [
     ['N-01', /目录.*进度/],
     ['N-02', /排版.*主题/],
@@ -72,8 +72,12 @@ function assertIncrementalCoverage(planMarkdown) {
         `${id} 的已有基础、新增工作或增量验证尚未填写`);
     }
   }
-  assert.match(incremental, /当前产品设计和历史验收仍描述 1\.1/,
-    '增量计划必须与当前交付和历史验收区分');
+  assert.match(incremental, /当前产品设计描述 1\.2.*历史 1\.1 验收记录保持原样/,
+    '当前交付必须与历史验收区分');
+  const acceptance = section(planMarkdown, '## 8. 测试与验收');
+  for (const [id] of expected) {
+    assert.match(acceptance, new RegExp(`^\\|\\s*${Number(id.slice(2)) + 12}\\s*\\|[^\\n]*${id}`, 'm'), `${id} 必须映射至正式验收表`);
+  }
   for (const id of ['N-03', 'N-07', 'N-08']) {
     assert.match(incremental, new RegExp(`^- \\*\\*${id} [^\\n]*(?:替换|扩展)第`, 'm'),
       `${id} 必须明确对应旧规则的替换或扩展关系`);
@@ -92,7 +96,7 @@ test('技术方案逐项覆盖产品验收标准，并提供验证方式及通�
   assertAcceptanceCoverage(product, plan);
 });
 
-test('后续增量需求与 1.1 基线分开，逐项说明复用范围、新工作和验证', () => {
+test('九项增量保留需求追踪，并映射至当前正式验收', () => {
   assertIncrementalCoverage(plan);
 });
 
@@ -154,9 +158,9 @@ test('覆盖检查能发现缺失或新增但未映射的产品验收项', () =>
   assert.throws(() => assertAcceptanceCoverage(extendedProduct, plan), /全部产品验收项/);
 });
 
-test('覆盖检查逐项发现 1.1 新增验收行遗漏', () => {
+test('覆盖检查逐项发现扩展验收行遗漏', () => {
   const addedIds = acceptanceIds(product).filter((id) => id > 6);
-  assert.ok(addedIds.length > 0, '必须保留原六项基础验收并补充 1.1 验收项');
+  assert.ok(addedIds.length > 0, '必须保留原六项基础验收并补充扩展验收项');
   for (const id of addedIds) {
     const missingRow = plan.replace(new RegExp(`^\\|\\s*${id}\\s*\\|.*(?:\\r?\\n|$)`, 'm'), '');
     assert.throws(() => assertAcceptanceCoverage(product, missingRow), /全部产品验收项/,

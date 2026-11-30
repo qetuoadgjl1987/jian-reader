@@ -33,9 +33,11 @@ export async function topOffset(page: Page) {
   return page.locator('.reader-viewport').evaluate((element) => {
     const top = element.getBoundingClientRect().top;
     const node = [...element.querySelectorAll<HTMLElement>('[data-block]')].find((item) => item.getBoundingClientRect().bottom > top + 2)!;
-    const text = node.firstChild!, range = document.createRange();
-    let lo = 0, hi = text.textContent!.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >>> 1; range.setStart(text, mid); range.setEnd(text, mid + 1); if (range.getBoundingClientRect().bottom <= top + 2) lo = mid + 1; else hi = mid; }
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), texts: Text[] = []; let item: Node | null; while ((item = walker.nextNode())) texts.push(item as Text);
+    const range = document.createRange();
+    const at = (index: number) => { for (const text of texts) { if (index < text.length) return { text, index }; index -= text.length; } return { text: texts.at(-1)!, index: texts.at(-1)!.length }; };
+    let lo = 0, hi = node.textContent!.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >>> 1, point = at(mid); range.setStart(point.text, point.index); range.setEnd(point.text, Math.min(point.index + 1, point.text.length)); if (range.getBoundingClientRect().bottom <= top + 2) lo = mid + 1; else hi = mid; }
     return Number(node.dataset.start) + lo;
   });
 }
@@ -43,8 +45,11 @@ export async function visibleOffset(page: Page, offset: number) {
   return page.locator('.reader-viewport').evaluate((element, target) => {
     const node = [...element.querySelectorAll<HTMLElement>('[data-block]')].find((item) => Number(item.dataset.start) <= target && Number(item.dataset.end) > target);
     if (!node?.firstChild) return false;
-    const range = document.createRange(), local = target - Number(node.dataset.start);
-    range.setStart(node.firstChild, local); range.setEnd(node.firstChild, local + 1);
+    const range = document.createRange(); let local = target - Number(node.dataset.start);
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); let text: Node | null;
+    while ((text = walker.nextNode())) { if (local < text.textContent!.length) break; local -= text.textContent!.length; }
+    if (!text) return false;
+    range.setStart(text, local); range.setEnd(text, local + 1);
     const rect = range.getBoundingClientRect(), viewport = element.getBoundingClientRect();
     return rect.bottom >= viewport.top - 50 && rect.top <= viewport.bottom + 50;
   }, offset);

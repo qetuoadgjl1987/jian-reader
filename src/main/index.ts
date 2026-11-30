@@ -64,7 +64,7 @@ else {
     });
     ipcMain.handle(CHANNEL.library, async (event, id: unknown) => {
       trusted(event);
-      const record = typeof id === 'string' && store.state.files[id];
+      const record = store.record(id);
       if (!record) return { status: 'error', message: '书库中找不到这本书，请重新导入。' };
       ++dialogRequest; files.invalidate();
       const result = await files.open(record.path);
@@ -75,6 +75,31 @@ else {
       trusted(event);
       try { store.update(input); return await persist(); }
       catch { return { error: '阅读状态无效，未能保存。' }; }
+    });
+    let relocationCandidate: { id: string; filename: string } | undefined;
+    ipcMain.handle(CHANNEL.relocate, async (event, id: unknown, asNew: unknown) => {
+      trusted(event);
+      if (typeof id !== 'string' || !store.record(id)) return { status: 'error', message: '书库中找不到这本书。' };
+      if (asNew !== undefined && typeof asNew !== 'boolean') return { status: 'error', message: '无效的定位操作。' };
+      if (asNew) {
+        const candidate = relocationCandidate; relocationCandidate = undefined;
+        if (!candidate || candidate.id !== id) return { status: 'error', message: '请先使用“定位文件”选择电子书。' };
+        ++dialogRequest; files.invalidate();
+        const result = await files.open(candidate.filename); if (result.status === 'opened') await persist(); return result;
+      }
+      relocationCandidate = undefined;
+      const request = ++dialogRequest; files.invalidate();
+      const selection = await dialog.showOpenDialog(window!, { title: '定位电子书（核对内容后保留原进度与书签）', properties: ['openFile'], filters: [{ name: '电子书', extensions: ['txt', 'epub', 'pdf'] }] });
+      if (request !== dialogRequest) return { status: 'stale' };
+      if (selection.canceled || !selection.filePaths[0]) return { status: 'cancelled' };
+      const result = await files.open(selection.filePaths[0], id);
+      if (request === dialogRequest && result.status === 'error' && result.message.startsWith('无法确认是同一本书')) relocationCandidate = { id, filename: selection.filePaths[0] };
+      return result;
+    });
+    ipcMain.handle(CHANNEL.manage, async (event, input) => {
+      trusted(event);
+      try { await store.manage(input); return { library: store.library() }; }
+      catch (error) { return { library: store.library(), error: `操作未完成，旧记录已保留。${(error as Error).message}` }; }
     });
     ipcMain.handle(CHANNEL.preferences, async (event, input: unknown) => {
       trusted(event);

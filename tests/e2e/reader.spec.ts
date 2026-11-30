@@ -80,12 +80,15 @@ test('取消、空文件、损坏、不可读与删除文件都有提示，仍�
   await expect(restored.page.getByRole('alert')).toContainText('移动或删除');
   await select(app, restored.page, broken); await expect(restored.page.getByRole('alert')).toContainText('解码');
 });
-test('正文变化从头打开；损坏设置保留副本后恢复默认', async () => {
+test('正文变化保护进度，确认后才重置；损坏设置保留副本后恢复默认', async () => {
   const filename = path.join(directory, 'book.txt'); await fs.writeFile(filename, novel());
   let running = await launch(directory); app = running.app; await select(app, running.page, filename); await scroll(running.page); await close(app); app = undefined;
   await fs.appendFile(filename, '\n新增的结尾');
   running = await launch(directory); app = running.app;
-  await expect(running.page.getByRole('alert')).toContainText('正文发生变化');
+  await expect(running.page.getByRole('alert')).toContainText('旧进度和书签已备份保留');
+  expect(await topOffset(running.page)).toBeGreaterThan(1000);
+  await running.page.getByRole('button', { name: '重置进度与书签', exact: true }).click();
+  await running.page.getByRole('button', { name: '确认重置', exact: true }).click();
   await expect.poll(() => topOffset(running.page)).toBe(0);
   await close(app); app = undefined;
   await fs.writeFile(path.join(directory, 'state.json'), '{bad');
