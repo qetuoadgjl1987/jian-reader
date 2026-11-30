@@ -1,0 +1,53 @@
+{
+  "name": "jian-txt-reader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "简读：只为安静地读完一本书。本地 TXT 阅读器。",
+  "main": "out/main/index.js",
+  "author": "Jian Reader",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/docs.test.mjs && vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "test:dev": "npm run build && playwright test --config playwright.dev.config.ts",
+    "test:performance": "npm run build && playwright test --config playwright.performance.config.ts",
+    "pack": "npm run build && electron-builder --win --dir",
+    "dist": "npm run build && electron-builder --win nsis",
+    "test:packaged": "playwright test --config playwright.packaged.config.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "3.14.30",
+    "iconv-lite": "^0.7.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "typescript": "~5.9.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+  },
+  "build": {
+    "appId": "local.jian.reader",
+    "productName": "简读",
+    "directories": { "output": "release" },
+    "files": ["out/**/*", "assets/icon.ico", "package.json"],
+    "asar": true,
+    "win": { "target": "nsis", "icon": "assets/icon.ico", "artifactName": "JianReader-${version}-Setup.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "简读" }
+  }
+}
