@@ -1,8 +1,10 @@
 import { parentPort } from 'node:worker_threads';
 import { decodeText, splitText } from '../core/text';
-parentPort?.on('message', (bytes: Uint8Array) => {
+import { readEpub } from '../core/epub';
+parentPort?.on('message', async ({ bytes, format }: { bytes: Uint8Array; format: 'txt' | 'epub' }) => {
   try {
-    const { text, encoding } = decodeText(bytes);
-    parentPort!.postMessage({ blocks: splitText(text), length: text.length, empty: !/\S/u.test(text), encoding });
+    const decoded = format === 'epub' ? { ...await readEpub(Buffer.from(bytes)), encoding: 'EPUB' } : decodeText(bytes);
+    const { text, encoding } = decoded;
+    parentPort!.postMessage({ blocks: splitText(text), length: text.length, empty: !/\S/u.test(text), encoding, title: 'title' in decoded ? decoded.title : undefined });
   } catch (error) { parentPort!.postMessage({ error: (error as Error).message }); }
 });

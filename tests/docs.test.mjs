@@ -72,7 +72,9 @@ test('文档目录中的本地 Markdown 链接指向存在的文件', () => {
 test('覆盖检查能发现缺失或新增但未映射的产品验收项', () => {
   const missingRow = plan.replace(/^\| 1 \|.*\r?\n/m, '');
   assert.throws(() => assertAcceptanceCoverage(product, missingRow), /全部产品验收项/);
-  const extendedProduct = `${product.trimEnd()}\n7. 新增的产品验收要求。\n`;
+  const normalizedProduct = product.replace(/\r\n/g, '\n');
+  const acceptance = section(normalizedProduct, '## 验收标准');
+  const extendedProduct = normalizedProduct.replace(acceptance, `${acceptance.trimEnd()}\n7. 新增的产品验收要求。\n\n`);
   assert.throws(() => assertAcceptanceCoverage(extendedProduct, plan), /全部产品验收项/);
 });
 

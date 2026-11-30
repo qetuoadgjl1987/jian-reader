@@ -3,7 +3,12 @@ import { CHANNEL, type DesktopAPI } from '../shared/types';
 const api: DesktopAPI = {
   bootstrap: () => ipcRenderer.invoke(CHANNEL.bootstrap),
   openFile: () => ipcRenderer.invoke(CHANNEL.open),
+  openLibrary: (id) => ipcRenderer.invoke(CHANNEL.library, id),
   save: (input) => ipcRenderer.invoke(CHANNEL.save, input),
+  setPreferences: (input) => ipcRenderer.invoke(CHANNEL.preferences, input),
+  bookmark: (input) => ipcRenderer.invoke(CHANNEL.bookmark, input),
+  timer: (input) => ipcRenderer.invoke(CHANNEL.timer, input),
+  onAlarm: (callback) => { const listener = () => callback(); ipcRenderer.on(CHANNEL.alarm, listener); return () => ipcRenderer.removeListener(CHANNEL.alarm, listener); },
   onClosing: (callback) => {
     const listener = () => callback(); ipcRenderer.on(CHANNEL.closing, listener);
     return () => ipcRenderer.removeListener(CHANNEL.closing, listener);

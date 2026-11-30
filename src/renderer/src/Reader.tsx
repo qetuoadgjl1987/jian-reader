@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Anchor, ReaderDocument } from '../../shared/types';
 import { blockAt, clampAnchor } from '../../core/position';
 
-export interface ReaderHandle { capture(): Anchor }
+export interface ReaderHandle { capture(): Anchor; restore(anchor: Anchor): void }
 interface Props { document: ReaderDocument; fontSize: number; onPosition(anchor: Anchor): void }
 export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document: book, fontSize, onPosition }, ref) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -44,9 +44,10 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     anchor.current = clampAnchor({ offset: book.blocks[index].start + lo, top: rect.top - top }, book.length);
     return anchor.current;
   }, [book]);
-  useImperativeHandle(ref, () => ({ capture }), [capture]);
 
   const restore = useCallback((target: Anchor) => {
+    target = clampAnchor(target, book.length);
+    anchor.current = target;
     const token = ++generation.current;
     restoring.current = true;
     const index = blockAt(book.blocks, target.offset);
@@ -70,6 +71,7 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
     };
     frame.current = requestAnimationFrame(correct);
   }, [book, virtualizer, capture]);
+  useImperativeHandle(ref, () => ({ capture, restore }), [capture, restore]);
 
   useLayoutEffect(() => {
     const element = viewport.current!;

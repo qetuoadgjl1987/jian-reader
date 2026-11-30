@@ -9,7 +9,7 @@ test.afterEach(async () => { if (app) { await app.close().catch(() => {}); app =
 test('首次启动、真实文件选择、编码、空白保留、纯文本与沙箱安全', async () => {
   const running = await launch(directory); app = running.app; const { page } = running;
   await expect(page.getByRole('heading')).toHaveText('好故事，从这里翻开');
-  expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self';");
+  expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self' 'wasm-unsafe-eval';");
   await page.screenshot({ path: 'test-results/welcome.png' });
   for (const encoding of ['utf8', 'gbk', 'gb18030']) {
     const text = `　　你好，世界！\r\n\r\n<script>window.pwned=true</script>\n${encoding === 'gb18030' ? '𠀀😀' : '结束'}`;

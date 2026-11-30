@@ -1,8 +1,8 @@
 {
   "name": "jian-txt-reader",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "简读：只为安静地读完一本书。本地 TXT 阅读器。",
+  "description": "简读：本地 TXT、EPUB、PDF 阅读器，附书库、书签与阅读计时。",
   "main": "out/main/index.js",
   "author": "Jian Reader",
   "license": "MIT",
@@ -15,27 +15,33 @@
     "test:e2e": "npm run build && playwright test",
     "test:dev": "npm run build && playwright test --config playwright.dev.config.ts",
     "test:performance": "npm run build && playwright test --config playwright.performance.config.ts",
-    "pack": "npm run build && electron-builder --win --dir",
-    "dist": "npm run build && electron-builder --win nsis",
+    "pack": "npm run build && node scripts/package.mjs --dir",
+    "dist": "npm run build && node scripts/package.mjs",
     "test:packaged": "playwright test --config playwright.packaged.config.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.14.30",
     "iconv-lite": "^0.7.0",
+    "parse5": "^8.1.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "~5.9.3",
     "vite": "8.4.0",
+    "vite-plugin-static-copy": "^4.1.1",
     "vitest": "5.1.2"
   },
   "overrides": {
@@ -44,10 +50,25 @@
   "build": {
     "appId": "local.jian.reader",
     "productName": "简读",
-    "directories": { "output": "release" },
-    "files": ["out/**/*", "assets/icon.ico", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "assets/icon.ico",
+      "package.json"
+    ],
     "asar": true,
-    "win": { "target": "nsis", "icon": "assets/icon.ico", "artifactName": "JianReader-${version}-Setup.${ext}" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "简读" }
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico",
+      "artifactName": "JianReader-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "简读"
+    }
   }
 }

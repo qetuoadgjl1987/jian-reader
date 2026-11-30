@@ -1,74 +1,95 @@
-# 简读 · TXT 阅读器
+# 简读 · 本地电子书阅读器
 
-面向 Windows 的本地 TXT 桌面阅读器，根据 [产品设计](docs/产品设计.md) 和 [技术方案](docs/技术方案.md) 实现。
+Windows 桌面阅读器，支持 TXT、EPUB 和 PDF。当前版本 **1.1.0**，新增可收起的书库、书签、阅读计时和闹钟。需求与实现分别见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.1 验收记录](docs/验收记录-1.1.md)。
 
-## 使用
+## 开始阅读
 
-构建后的安装程序位于 `release/JianReader-1.0.0-Setup.exe`。也可以直接运行 `release/win-unpacked/简读.exe`，无需安装。
+运行 `release/JianReader-1.1.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
-- 点击“打开文件”或按 `Ctrl+O`，选择本地 `.txt` 文件。
-- 支持 UTF-8（含 BOM）、GBK、GB18030，保留缩进、空行与段落；正文连续滚动、自动换行。
-- 使用 `A−`、`A+` 调整字号，范围 14–32，步长 2，默认 20。
-- 自动保存字号及各文件的阅读位置。正常关闭后，再次启动会继续阅读最近文件。
-- 修改字号或窗口宽度时，尽量保持原来的阅读内容。同名不同目录的文件分别记录位置；文件内容变化时从开头打开并提示。
+点击右上角“打开文件”或按 `Ctrl+O`，选择本地电子书：
 
-所有文本仅在本地内存中处理，不上传。设置与进度保存在 Electron `app.getPath('userData')` 下的 `state.json`，通常为 `%APPDATA%/简读/state.json`；不会在原始 TXT 旁写入文件。设置损坏时保留 `state.json.corrupt-时间戳`，再使用默认设置。保存失败时显示提示，正常退出前也会明确告知。
+| 格式 | 阅读方式 |
+| --- | --- |
+| TXT | UTF-8（含 BOM）、GBK、GB18030；保留缩进、空行和段落，连续滚动。 |
+| EPUB | 按书内 spine 章节顺序提取可重排正文，保留标题和分段，显示图片的替代文字；可调字号。 |
+| PDF | 保留原始分页、文字、图片和版式，连续滚动，支持文字选择及页面缩放。扫描 PDF 可以直接查看图像。 |
 
-编码推断无法覆盖所有歧义文本；明显二进制、损坏或无法可靠解码的内容会提示重新选择。MVP 不包含书架、章节识别、搜索、书签、深色模式、EPUB、PDF 或云同步。
+EPUB 当前专注正文阅读，不显示原始 CSS 排版和插图；加密正文与需密码的 PDF 会明确提示。PDF 中的脚本、附件操作和交互表单不启用。
 
-## 开发
+TXT / EPUB 字号范围 14–32，步长 2，默认 20；PDF 缩放为 50%–200%，步长 10%。更改字号、缩放或窗口宽度后，尽量保持原来的阅读内容。
 
-需要 Windows x64、Node.js 22.12+（推荐 24 LTS）和 npm。首次安装依赖、下载 Electron 和打包工具需要网络；应用本身不需要服务端。
+## 书库与书签
+
+- 左上角菜单按钮显示或隐藏左侧小菜单，应用会记住此设置；窄窗口中菜单作为浮层显示。
+- “我的书库”保存成功打开过的电子书，点击名称即可继续阅读。EPUB 优先显示书内标题，悬停可查看文件名。
+- 每本书分别记录进度，不同目录下的同名书互不混淆。
+- 工具栏的书签按钮或 `Ctrl+D` 收藏当前位置；左侧“书签”可查看、点击跳转和删除。重复收藏同一位置不会增加重复项。
+- TXT / EPUB 书签记录字符位置，PDF 书签记录页码及页内位置；书签、进度和字号都会在正常关闭后恢复。
+- 书库保存原文件的路径，不复制电子书。文件移动或删除后需要重新导入；文件内容变化会提示，并从开头打开、清理旧书签。
+
+## 阅读计时和闹钟
+
+点击右上角的时钟，展开计时面板：
+
+- “开始计时 / 暂停计时”手动记录阅读时间，“重置计时”归零。正常退出会暂停，重新启动后保留累计读书时间。
+- “倒计时”可设置 1–1440 分钟后提醒；“指定时间”设置下一次到达该时刻时提醒。
+- 可查看剩余时间、取消提醒。到时会有应用内提示与提示音，并尝试发出 Windows 系统通知；可以延后 5 分钟。
+- 保持应用打开才能准时提醒，最小化后仍有效。关闭期间到期的提醒会在下次启动时提示一次。
+
+## 本地数据
+
+内容不上传，不依赖服务端。设置、书库、书签、进度和计时保存在 Electron `app.getPath('userData')` 下的 `state.json`（通常为 `%APPDATA%/简读/state.json`），不会写到原始电子书旁。
+
+升级时自动迁移旧版数据，并先保留 `state.json.v1-backup-时间戳`。设置损坏时保留 `state.json.corrupt-时间戳` 后使用默认值。保存失败会提示；退出前也会明确告知，方便检查数据目录权限。
+
+## 开发和打包
+
+需要 Windows x64、Node.js **24 LTS** 和 npm。首次依赖安装及打包工具下载需要网络。
 
 ```powershell
 npm ci
 npm run dev
-```
 
-构建与运行生产版本：
-
-```powershell
 npm run build
 npm start
+
+npm run dist  # Windows NSIS 安装包
+npm run pack  # 免安装目录
 ```
 
-生成 Windows 安装程序或免安装目录：
+安装包尚未配置代码签名。macOS 和 Linux 不在本次验证范围。
 
-```powershell
-npm run dist
-npm run pack
-```
-
-安装包目前未配置代码签名。Windows 可能显示未识别发布者提示。发布到外部前可在构建环境中配置签名证书。
+打包脚本会复用已安装的固定版本 Electron 运行时；首次缺少运行时时，Electron 自身的安装器会先下载，再执行打包，避免构建工具重复下载同一运行时。
 
 ## 验证
 
 ```powershell
-npm test                 # 文档检查、编码、分块、锚点、存储及图标测试
-npm run test:e2e         # 构建并启动真实 Electron 窗口
-npm run test:dev         # 开发服务器、React 入口和 IPC
-npm run test:performance # 5 MiB / 20 MiB、连续滚动、重排与恢复
+npm test                  # 文档、编码、EPUB、位置、存储、迁移、计时和图标
+npm run test:e2e          # TXT / EPUB / PDF、书库、书签、计时器、闹钟及异常恢复
+npm run test:dev          # 开发服务器、React 和 IPC
+npm run test:performance  # 5 MiB / 20 MiB TXT、连续滚动、重排和深处恢复
 npm run dist
-npm run test:packaged    # 验证 release/win-unpacked/简读.exe
+npm run test:packaged     # TXT 与新增格式、书签和计时的打包冒烟
+npm audit
 ```
 
-验证安装后的应用时，可设置 `$env:READER_PACKAGED_EXE` 为安装目录中的 `简读.exe`，再运行 `npm run test:packaged`。
+验证安装后的应用时，设置 `$env:READER_PACKAGED_EXE` 为安装目录中的 `简读.exe`，再运行 `npm run test:packaged`。
 
-测试使用临时数据目录与公开的合成文本，不读取个人书籍或覆盖日常阅读记录。应用测试只替换系统文件选择器的返回值，后续读取、工作线程、编码、IPC、页面及写入均走实际代码；权限错误测试在测试进程中注入文件系统错误。性能测试输出 `test-results/performance/results.json` 与可用 Chrome tracing / Perfetto 打开的 Chromium 时间线。
+测试使用合成文本、EPUB 和包含文字、矢量图形及位图的 PDF，以及独立临时数据目录。应用测试替换文件选择器返回值，其后读取、解析、PDF 工作线程、实际窗口及落盘均走真实实现；权限失败在测试进程中注入。闹钟测试实际等待调度触发并检查最小化提醒，替换系统通知显示以避免打扰桌面。
 
-验收结果、运行环境与性能测量见 [验收记录](docs/验收记录.md)。
+性能测量和 Chromium 时间线位于 `test-results/performance/`；界面截图、失败追踪和生成的安装包不提交 Git。
 
 ## 代码结构
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/main` | 窗口、安全 IPC、文件身份、后台处理调度、JSON 存储与退出刷新 |
-| `src/preload` | 沙箱中的受限桌面接口 |
-| `src/renderer` | React 阅读页、动态高度虚拟列表与字符锚点恢复 |
-| `src/core` | 编码、UTF-16 文本块与锚点纯逻辑 |
-| `src/shared` | 通信类型与字号集中配置 |
-| `tests` | 文档、单元、Electron、性能及打包验证 |
+| `src/main` | 窗口、受限 IPC、文件服务、书库与书签存储、退出刷新 |
+| `src/preload` | 沙箱中的有限桌面接口 |
+| `src/renderer` | 阅读页面、虚拟列表、PDF 画布与文字层、侧栏、计时面板 |
+| `src/core` | 编码、EPUB 正文解析、位置计算、主进程计时与闹钟调度 |
+| `src/shared` | 通信类型、字号和 PDF 缩放配置 |
+| `tests` | 文档、单元、真实窗口、性能与打包验证 |
 
-窗口开启沙箱与上下文隔离，关闭 Node.js 集成；只接受自身主页面的 IPC，正文通过 React 文本节点显示，拦截外部导航及新窗口。较大正文在 Node.js 工作线程内解码、分块，并通过虚拟列表限制 DOM 数量。
+窗口启用沙箱与上下文隔离，关闭 Node.js 集成并校验 IPC 来源；书库仅能打开主进程已记录的文件。TXT 与 EPUB 正文通过文本节点显示，EPUB 解析不访问外部资源。PDF.js 在独立工作线程解析，所需字体、CMap 和 WASM 随应用打包，不从 CDN 加载。外部导航和新窗口均被拒绝。
 
-`assets/icon.ico` 的六种尺寸可通过 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1` 重新生成。锁文件中的 minimatch 覆盖用于修复构建工具间接依赖的已知漏洞，保留旧版 API 使用方所需的 3.x / 5.x 分支。
+图标可用 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1` 重新生成。依赖锁保留 minimatch 修复覆盖，`npm audit` 用于验证依赖状态。

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blockAt, clampAnchor } from '../../src/core/position';
+import { blockAt, clampAnchor, clampPosition } from '../../src/core/position';
 import { fileId, normalizedPath } from '../../src/main/identity';
 import path from 'node:path';
 it('锚点为有限且有界的 UTF-16 字符索引', () => {
@@ -18,4 +18,9 @@ it('同名不同目录有不同身份；规范化路径有相同身份', () => {
   expect(fileId(path.resolve('a/../book.txt'))).toBe(fileId(path.resolve('book.txt')));
   if (process.platform === 'win32') expect(fileId('C:\\Books\\Book.TXT')).toBe(fileId('c:\\books\\book.txt'));
   expect(path.isAbsolute(normalizedPath('book.txt'))).toBe(true);
+});
+it('PDF 用页索引和页内比例保存位置，文字锚点仍保留负像素偏移', () => {
+  expect(clampPosition({ offset: 99, top: 1.8 }, 3, 'pdf')).toEqual({ offset: 2, top: 1 });
+  expect(clampPosition({ offset: -1, top: -0.2 }, 3, 'pdf')).toEqual({ offset: 0, top: 0 });
+  expect(clampPosition({ offset: 12, top: -20 }, 100, 'epub')).toEqual({ offset: 12, top: -20 });
 });
