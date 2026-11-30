@@ -44,6 +44,42 @@ function assertAcceptanceCoverage(productMarkdown, planMarkdown) {
   }
 }
 
+function assertIncrementalCoverage(planMarkdown) {
+  const incremental = section(planMarkdown, '## 10. 后续增量需求（已确认，待实现）');
+  const expected = [
+    ['N-01', /目录.*进度/],
+    ['N-02', /排版.*主题/],
+    ['N-03', /EPUB.*图文/],
+    ['N-04', /书内搜索/],
+    ['N-05', /PDF.*阅读操作/],
+    ['N-06', /书库管理/],
+    ['N-07', /保护进度与书签/],
+    ['N-08', /重新定位/],
+    ['N-09', /返回上一阅读位置/]
+  ];
+  const rows = [...incremental.matchAll(/^\|\s*(N-\d{2})\s*\|([^\n]*)\|\s*$/gm)];
+  const actual = rows.map((row) => row[1]);
+  assert.equal(new Set(actual).size, actual.length, '增量需求中有重复编号');
+  assert.deepEqual(actual.sort(), expected.map(([id]) => id).sort(),
+    '必须覆盖全部已确认增量需求，使用独立 N 编号');
+  for (const [id, feature] of expected) {
+    const row = rows.find((item) => item[1] === id);
+    const cells = row[2].split('|').map((cell) => cell.trim());
+    assert.equal(cells.length, 4, `${id} 必须说明需求、已有基础、新增工作和增量验证`);
+    assert.match(cells[0], feature, `${id} 缺少对应的已确认需求`);
+    for (const cell of cells) {
+      assert.ok(cell.length > 0 && !/^(?:TODO|TBD|待补充|待定|[-—])$/i.test(cell),
+        `${id} 的已有基础、新增工作或增量验证尚未填写`);
+    }
+  }
+  assert.match(incremental, /当前产品设计和历史验收仍描述 1\.1/,
+    '增量计划必须与当前交付和历史验收区分');
+  for (const id of ['N-03', 'N-07', 'N-08']) {
+    assert.match(incremental, new RegExp(`^- \\*\\*${id} [^\\n]*(?:替换|扩展)第`, 'm'),
+      `${id} 必须明确对应旧规则的替换或扩展关系`);
+  }
+}
+
 function markdownFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const entryPath = path.join(directory, entry.name);
@@ -54,6 +90,23 @@ function markdownFiles(directory) {
 
 test('技术方案逐项覆盖产品验收标准，并提供验证方式及通过条件', () => {
   assertAcceptanceCoverage(product, plan);
+});
+
+test('后续增量需求与 1.1 基线分开，逐项说明复用范围、新工作和验证', () => {
+  assertIncrementalCoverage(plan);
+});
+
+test('增量检查能发现遗漏、重复编号及未填写的复用范围或验证', () => {
+  const missing = plan.replace(/^\| N-07 \|.*\r?\n/m, '');
+  assert.throws(() => assertIncrementalCoverage(missing), /全部已确认增量需求/);
+  const duplicate = plan.replace(/^(\| N-08 \|.*)$/m, '$1\n$1');
+  assert.throws(() => assertIncrementalCoverage(duplicate), /重复编号/);
+  const missingReuse = plan.replace(/^\| N-09 \|.*$/m,
+    '| N-09 | 返回上一阅读位置；中 | | 保存来源锚点。 | 返回后位置正确。 |');
+  assert.throws(() => assertIncrementalCoverage(missingReuse), /尚未填写/);
+  const missingVerification = plan.replace(/^\| N-09 \|.*$/m,
+    '| N-09 | 返回上一阅读位置；中 | 复用锚点。 | 保存来源锚点。 | 待补充 |');
+  assert.throws(() => assertIncrementalCoverage(missingVerification), /尚未填写/);
 });
 
 test('1.1 格式、书库、计时、闹钟、书签和迁移纳入正式验收及验证表', () => {
