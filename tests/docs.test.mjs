@@ -116,6 +116,35 @@ function assertPendingFormatCoverage(planMarkdown) {
     '未实现的新格式不能混入已完成的九项增量');
 }
 
+function assertReadingExperienceCoverage(planMarkdown) {
+  const pending = section(planMarkdown, '## 12. 使用体验与 HTML 增量要求（已确认，待实现）');
+  const expected = [
+    ['N-15', /拖拽.*批量导入/],
+    ['N-16', /全屏.*阅读/],
+    ['N-17', /阅读数据导出.*导入/],
+    ['N-18', /TXT.*编码选择/],
+    ['N-19', /HTML.*HTM.*只读阅读/]
+  ];
+  const rows = [...pending.matchAll(/^\|\s*(N-\d{2})\s*\|([^\n]*)\|\s*$/gm)];
+  const actual = rows.map((row) => row[1]);
+  assert.equal(new Set(actual).size, actual.length, '第 12 节存在重复需求编号');
+  assert.deepEqual(actual.sort(), expected.map(([id]) => id).sort(),
+    '第 12 节必须且仅覆盖用户确认的五项增量');
+  for (const [id, feature] of expected) {
+    const cells = rows.find((row) => row[1] === id)[2].split('|').map((cell) => cell.trim());
+    assert.equal(cells.length, 4, `${id} 必须包含需求、复用基础、新增边界和验证`);
+    assert.match(cells[0], feature, `${id} 必须对应用户确认的需求`);
+    for (const cell of cells) {
+      assert.ok(cell.length > 0 && !/^(?:TODO|TBD|待补充|待定|[-—])$/i.test(cell),
+        `${id} 的复用基础、新增边界或验证尚未填写`);
+    }
+  }
+  for (const heading of ['## 10. 后续增量需求（1.2 已实现）', '## 11. 新增格式要求（已确认，待实现）']) {
+    assert.doesNotMatch(section(planMarkdown, heading), /N-1[5-9]/,
+      '第 12 节需求不能混入已完成工作或重复列入第 11 节');
+  }
+}
+
 function markdownFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const entryPath = path.join(directory, entry.name);
@@ -155,6 +184,25 @@ test('新增格式检查拒绝把已确认格式继续标为候选', () => {
   const staleCandidate = plan.replace('### 11.3 实施顺序与验收',
     '### 11.4 其他候选（待确认，不纳入已确认范围）\n\nMarkdown、RTF、ODT。\n\n### 11.3 实施顺序与验收');
   assert.throws(() => assertPendingFormatCoverage(staleCandidate), /不能继续标为候选/);
+});
+
+test('第 12 节完整记录选定的五项增量，并区分复用范围和验证', () => {
+  assertReadingExperienceCoverage(plan);
+});
+
+test('第 12 节检查发现遗漏、重复及未填写的复用或验证内容', () => {
+  for (const id of ['N-15', 'N-16', 'N-17', 'N-18', 'N-19']) {
+    const missing = plan.replace(new RegExp(`^\\| ${id} \\|.*(?:\\r?\\n|$)`, 'm'), '');
+    assert.throws(() => assertReadingExperienceCoverage(missing), /五项增量/);
+  }
+  const duplicate = plan.replace(/^(\| N-15 \|.*)$/m, '$1\n$1');
+  assert.throws(() => assertReadingExperienceCoverage(duplicate), /重复需求编号/);
+  const missingReuse = plan.replace(/^\| N-18 \|.*$/m,
+    '| N-18 | TXT 手动编码选择 | | 新增预览。 | 确认后中文可读。 |');
+  assert.throws(() => assertReadingExperienceCoverage(missingReuse), /尚未填写/);
+  const missingVerification = plan.replace(/^\| N-19 \|.*$/m,
+    '| N-19 | HTML / HTM 只读阅读 | 复用受控正文。 | 提取正文。 | 待补充 |');
+  assert.throws(() => assertReadingExperienceCoverage(missingVerification), /尚未填写/);
 });
 
 test('增量检查能发现遗漏、重复编号及未填写的复用范围或验证', () => {
