@@ -72,7 +72,7 @@ function assertIncrementalCoverage(planMarkdown) {
         `${id} 的已有基础、新增工作或增量验证尚未填写`);
     }
   }
-  assert.match(incremental, /当前产品设计描述 1\.2.*历史 1\.1 验收记录保持原样/,
+  assert.match(incremental, /当前产品设计为 1\.3.*历史 1\.1 验收记录保持原样/,
     '当前交付必须与历史验收区分');
   const acceptance = section(planMarkdown, '## 8. 测试与验收');
   for (const [id] of expected) {
@@ -85,7 +85,7 @@ function assertIncrementalCoverage(planMarkdown) {
 }
 
 function assertPendingFormatCoverage(planMarkdown) {
-  const pending = section(planMarkdown, '## 11. 新增格式要求（已确认，待实现）');
+  const pending = section(planMarkdown, '## 11. 新增格式要求（1.3 已实现）');
   const expected = [
     ['N-10', /\.docx\b/],
     ['N-11', /\.doc\b/],
@@ -107,9 +107,11 @@ function assertPendingFormatCoverage(planMarkdown) {
         `${id} 的复用基础、新增边界或验证尚未填写`);
     }
   }
+  const acceptance = section(planMarkdown, '## 8. 测试与验收');
+  for (const [id] of expected) assert.match(acceptance, new RegExp(`^\\|\\s*${Number(id.slice(2)) + 12}\\s*\\|[^\\n]*${id}`, 'm'));
   assert.match(pending, /只读阅读能力/);
-  assert.match(pending, /当前 1\.2 仍只支持 TXT \/ EPUB \/ PDF/,
-    '计划支持的格式不能写成当前已实现能力');
+  assert.match(pending, /1\.3 已完成五种格式/,
+    '当前格式交付状态必须明确');
   assert.doesNotMatch(pending, /其他候选（待确认|这些候选与 N-10/,
     '已确认的 Markdown、RTF、ODT 不能继续标为候选');
   assert.doesNotMatch(section(planMarkdown, '## 10. 后续增量需求（1.2 已实现）'), /N-1[0-4]/,
@@ -117,7 +119,7 @@ function assertPendingFormatCoverage(planMarkdown) {
 }
 
 function assertReadingExperienceCoverage(planMarkdown) {
-  const pending = section(planMarkdown, '## 12. 使用体验与 HTML 增量要求（已确认，待实现）');
+  const pending = section(planMarkdown, '## 12. 使用体验与 HTML 增量要求（1.3 已实现）');
   const expected = [
     ['N-15', /拖拽.*批量导入/],
     ['N-16', /全屏.*阅读/],
@@ -139,7 +141,9 @@ function assertReadingExperienceCoverage(planMarkdown) {
         `${id} 的复用基础、新增边界或验证尚未填写`);
     }
   }
-  for (const heading of ['## 10. 后续增量需求（1.2 已实现）', '## 11. 新增格式要求（已确认，待实现）']) {
+  const acceptance = section(planMarkdown, '## 8. 测试与验收');
+  for (const [id] of expected) assert.match(acceptance, new RegExp(`^\\|\\s*${Number(id.slice(2)) + 12}\\s*\\|[^\\n]*${id}`, 'm'));
+  for (const heading of ['## 10. 后续增量需求（1.2 已实现）', '## 11. 新增格式要求（1.3 已实现）']) {
     assert.doesNotMatch(section(planMarkdown, heading), /N-1[5-9]/,
       '第 12 节需求不能混入已完成工作或重复列入第 11 节');
   }

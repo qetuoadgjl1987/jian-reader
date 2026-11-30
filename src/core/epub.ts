@@ -1,8 +1,8 @@
-import { fromBuffer, type ZipFile, type Entry } from 'yauzl';
 import { parse, serializeOuter, type DefaultTreeAdapterMap } from 'parse5';
 import path from 'node:path';
 import type { Anchor, TextBlock, TocEntry } from '../shared/types';
 import { splitText } from './text';
+import { openArchive } from './archive';
 
 type HtmlNode = DefaultTreeAdapterMap['node'];
 const children = (node: HtmlNode): HtmlNode[] => 'childNodes' in node ? node.childNodes : [];
@@ -38,43 +38,11 @@ function resolveEntry(base: string, href: string): string {
   if (!decoded || decoded.includes('\\') || decoded.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(decoded) || result.startsWith('../')) throw new Error('EPUB 包含无法读取的外部或越界文件。');
   return result;
 }
-async function archive(bytes: Buffer): Promise<{ zip: ZipFile; entries: Map<string, Entry> }> {
-  const zip = await new Promise<ZipFile>((resolve, reject) => fromBuffer(bytes, { lazyEntries: true, autoClose: false, validateEntrySizes: true, strictFileNames: true }, (error, file) => error ? reject(error) : resolve(file!)));
-  const entries = new Map<string, Entry>();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      let total = 0;
-      zip.on('error', reject); zip.on('end', resolve);
-      zip.on('entry', (entry: Entry) => {
-        total += entry.uncompressedSize;
-        if (entries.size >= 20_000 || total > 1024 ** 3 || entries.has(entry.fileName) || entry.generalPurposeBitFlag & 1) { reject(new Error('EPUB 包含重复、加密或过大的内容，无法导入。')); return; }
-        entries.set(entry.fileName, entry); zip.readEntry();
-      });
-      zip.readEntry();
-    });
-    return { zip, entries };
-  } catch (error) { zip.close(); throw error; }
-}
 export async function readEpub(bytes: Buffer): Promise<{ text: string; title?: string; blocks: TextBlock[]; toc: TocEntry[]; destinations: Record<string, Anchor>; notices: string[]; legacyText: string }> {
-  let opened: Awaited<ReturnType<typeof archive>> | undefined;
+  let opened: Awaited<ReturnType<typeof openArchive>> | undefined;
   try {
-    opened = await archive(bytes);
-    const { zip, entries } = opened; let textBytes = 0;
-    const read = async (name: string) => {
-      const entry = entries.get(name);
-      if (!entry || entry.uncompressedSize > 32 * 1024 ** 2) throw new Error('EPUB 的正文文件缺失或过大。');
-      const stream = await new Promise<import('node:stream').Readable>((resolve, reject) => zip.openReadStream(entry, (error, input) => error ? reject(error) : resolve(input!)));
-      return await new Promise<Buffer>((resolve, reject) => {
-        const chunks: Buffer[] = []; let size = 0;
-        stream.on('error', reject);
-        stream.on('data', (chunk: Buffer) => {
-          size += chunk.length; textBytes += chunk.length;
-          if (size > 32 * 1024 ** 2 || textBytes > 128 * 1024 ** 2) { stream.destroy(new Error('EPUB 正文过大，无法导入。')); return; }
-          chunks.push(chunk);
-        });
-        stream.on('end', () => resolve(Buffer.concat(chunks)));
-      });
-    };
+    opened = await openArchive(bytes, 'EPUB');
+    const { entries, read } = opened;
     // Obfuscated fonts do not affect reflow text; encrypted reading-order
     // documents are rejected even when their bytes happen to decode as UTF-8.
     const encrypted = new Set<string>();
@@ -186,5 +154,5 @@ export async function readEpub(bytes: Buffer): Promise<{ text: string; title?: s
   } catch (error) {
     const message = (error as Error).message;
     throw new Error(message.startsWith('EPUB') || message.startsWith('此 EPUB') ? message : '无法读取此 EPUB，文件可能已损坏或不是有效的 EPUB 电子书。');
-  } finally { opened?.zip.close(); }
+  } finally { opened?.close(); }
 }

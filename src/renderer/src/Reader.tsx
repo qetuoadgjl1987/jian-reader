@@ -106,20 +106,22 @@ export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document
   };
   const textContent = (block: TextBlock, start = 0, end = block.text.length) => {
     const hits = matches.filter((match) => match.offset < block.start + end && match.offset + match.length > block.start + start);
-    if (!hits.length && !block.links?.length) return block.text.slice(start, end);
+    if (!hits.length && !block.links?.length && !block.inlineCode?.length) return block.text.slice(start, end);
     const boundaries = new Set([start, end]);
     for (const hit of hits) { boundaries.add(Math.max(start, hit.offset - block.start)); boundaries.add(Math.min(end, hit.offset + hit.length - block.start)); }
     for (const link of block.links || []) if (link.start < end && link.end > start) { boundaries.add(Math.max(start, link.start)); boundaries.add(Math.min(end, link.end)); }
+    for (const code of block.inlineCode || []) if (code.start < end && code.end > start) { boundaries.add(Math.max(start, code.start)); boundaries.add(Math.min(end, code.end)); }
     const sorted = [...boundaries].sort((a, b) => a - b);
     return sorted.slice(0, -1).map((from, index) => {
       const to = sorted[index + 1], link = block.links?.find((item) => item.start <= from && item.end >= to);
       const highlighted = hits.some((hit) => hit.offset <= block.start + from && hit.offset + hit.length >= block.start + to);
-      const text = highlighted ? <mark className="search-hit">{block.text.slice(from, to)}</mark> : block.text.slice(from, to);
+      const value = highlighted ? <mark className="search-hit">{block.text.slice(from, to)}</mark> : block.text.slice(from, to);
+      const text = block.inlineCode?.some((code) => code.start <= from && code.end >= to) ? <code>{value}</code> : value;
       return link ? <a key={from} href="#" onClick={(event) => { event.preventDefault(); const target = book.destinations?.[link.target]; if (target) onLink(target); }}>{text}</a> : <span key={from}>{text}</span>;
     });
   };
   const content = (block: TextBlock) => {
-    if (block.image) return <>{block.image.src ? <img src={block.image.src} alt={block.image.alt} onLoad={() => { virtualizer.measure(); restore(anchor.current); }} /> : <span className="missing-image">插图无法显示</span>}<span className="image-caption">{block.text}</span></>;
+    if (block.image) return <>{block.image.src ? <img src={block.image.src} alt={block.image.alt} onError={(event) => { event.currentTarget.style.display = 'none'; event.currentTarget.parentElement?.setAttribute('data-image-error', '插图损坏，无法显示'); virtualizer.measure(); restore(anchor.current); }} onLoad={() => { virtualizer.measure(); restore(anchor.current); }} /> : <span className="missing-image">插图无法显示</span>}<span className="image-caption">{block.text}</span></>;
     if (block.cells) {
       let at = 0;
       return <><div className="rich-table" role="table">{block.cells.map((row, i) => <div role="row" key={i}>{row.map((cell, j) => { const start = at; at += cell.length + (j < row.length - 1 ? 1 : 0); return <span role="cell" key={j}>{textContent(block, start, at)}</span>; })}{i < block.cells!.length - 1 ? (at++, '\n') : ''}</div>)}</div>{'\n\n'}</>;

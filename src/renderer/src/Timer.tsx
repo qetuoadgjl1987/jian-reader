@@ -26,9 +26,8 @@ export function Timer({ initial, onError }: { initial: TimerSnapshot; onError(me
       } catch { /* A visible reminder is always available. */ }
     });
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
-    window.addEventListener('pointerdown', outside); window.addEventListener('keydown', key);
-    return () => { clearInterval(tick); off(); window.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', key); };
+    window.addEventListener('pointerdown', outside);
+    return () => { clearInterval(tick); off(); window.removeEventListener('pointerdown', outside); };
   }, []);
   const command = async (input: TimerCommand) => {
     if (busy) return;
@@ -60,6 +59,6 @@ export function Timer({ initial, onError }: { initial: TimerSnapshot; onError(me
       {snapshot.alarmAt !== null && <div className="active-alarm"><span>剩余 {formatDuration(Math.max(0, snapshot.alarmAt - now))}<small>{new Date(snapshot.alarmAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 提醒</small></span><button disabled={busy} onClick={() => void command({ action: 'cancelAlarm' })}>取消提醒</button></div>}
       <p className="timer-hint">保持应用打开即可收到提醒，最小化后也有效。关闭应用时会暂停阅读计时。</p>
     </section>}
-    {ringing && <div className="alarm-backdrop"><section className="alarm-dialog" role="alertdialog" aria-labelledby="alarm-title" aria-describedby="alarm-description"><span className="alarm-symbol" aria-hidden="true">◷</span><h2 id="alarm-title">阅读提醒时间到了</h2><p id="alarm-description">合上书，休息一下眼睛吧。<br />好故事可以慢慢读。</p><div><button className="plain-small" onClick={() => { setRinging(false); void command({ action: 'setAlarm', at: Date.now() + 5 * 60_000 }); }}>5 分钟后再提醒</button><button className="solid-small" onClick={() => setRinging(false)}>知道了</button></div></section></div>}
+    {ringing && <div className="alarm-backdrop"><section className="alarm-dialog" role="alertdialog" aria-labelledby="alarm-title" aria-describedby="alarm-description"><span className="alarm-symbol" aria-hidden="true">◷</span><h2 id="alarm-title">阅读提醒时间到了</h2><p id="alarm-description">合上书，休息一下眼睛吧。<br />好故事可以慢慢读。</p><div><button className="plain-small" onClick={() => { setRinging(false); void command({ action: 'setAlarm', at: Date.now() + 5 * 60_000 }); }}>5 分钟后再提醒</button><button className="solid-small" data-escape onClick={() => setRinging(false)}>知道了</button></div></section></div>}
   </div>;
 }

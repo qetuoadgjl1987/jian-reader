@@ -3,6 +3,31 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { launch, temporary, select, close, scroll, topOffset, visibleOffset, novel } from './helpers';
 import { makeEpub, makePdf, makeRichEpub } from '../fixtures/books';
+import { makeDocx, makeOdt, makeMarkdown, makeRtf, png } from '../fixtures/formats';
+test('1.3 产物离线新增六种格式、专注全屏、编码及数据备份', async () => {
+  const executablePath = process.env.READER_PACKAGED_EXE || path.resolve('release/win-unpacked/简读.exe');
+  const directory = await temporary(), data = path.join(directory, 'data'), backup = path.join(directory, 'backup.json');
+  let running: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    await fs.writeFile(path.join(directory, 'picture.png'), png);
+    running = await launch(data, executablePath); await running.page.context().setOffline(true);
+    for (const [name, input] of [['文档.docx', makeDocx(20)], ['文档.odt', makeOdt(20)], ['文档.md', makeMarkdown(20)], ['文档.rtf', makeRtf(20)], ['文章.html', '<main><h1>离线文章</h1><p>中文正文</p><img src="picture.png" alt="本地插图"></main>']] as const) {
+      const filename = path.join(directory, name); await fs.writeFile(filename, input); await select(running.app, running.page, filename); await expect(running.page.locator('.reader-page')).toBeVisible();
+      if (['docx', 'odt', 'md', 'html'].some((ext) => name.endsWith(ext))) expect(await running.page.locator('.text-block img').first().evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+    }
+    await select(running.app, running.page, path.resolve('tests/fixtures/doc/chinese.doc')); await expect(running.page.locator('.reader-page')).toContainText('这是一个用来测试');
+    const txt = path.join(directory, '文本.txt'); await fs.writeFile(txt, '独立阅读正文'); await select(running.app, running.page, txt);
+    await running.page.getByRole('button', { name: 'TXT 编码', exact: true }).click(); await running.page.getByLabel('TXT 编码选择').selectOption('utf8'); await running.page.getByRole('button', { name: '预览编码', exact: true }).click(); await expect(running.page.getByLabel('编码预览正文')).toContainText('独立阅读正文'); await running.page.getByRole('button', { name: '应用编码' }).click();
+    await running.page.getByRole('button', { name: '专注阅读', exact: true }).click(); await expect(running.page.getByRole('button', { name: '退出专注 · Esc' })).toBeVisible(); await running.page.keyboard.press('Escape');
+    await running.page.keyboard.press('F11'); await expect.poll(() => running!.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(true); await running.page.keyboard.press('Escape');
+    await running.app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, backup);
+    await running.page.getByRole('button', { name: '导出阅读数据', exact: true }).click(); await expect.poll(() => fs.stat(backup).then(() => true).catch(() => false)).toBe(true);
+    await running.app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, backup);
+    await running.page.getByRole('button', { name: '导入阅读数据', exact: true }).click(); await expect(running.page.getByRole('dialog', { name: '数据导入预览' })).toContainText('7 本书'); await running.page.getByRole('button', { name: '确认合并' }).click(); await expect(running.page.getByRole('dialog', { name: '数据导入预览' })).toHaveCount(0);
+    await running.page.screenshot({ path: 'test-results/packaged-1.3.png' }); await close(running.app); running = undefined;
+    running = await launch(data, executablePath); await expect(running.page.locator('.reader-page')).toContainText('独立阅读正文'); await close(running.app); running = undefined;
+  } finally { if (running) await running.app.close().catch(() => {}); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+});
 test('Windows 打包/安装产物：文件访问、数据目录、字号与重启进度', async () => {
   const executablePath = process.env.READER_PACKAGED_EXE || path.resolve('release/win-unpacked/简读.exe');
   await fs.access(executablePath);
@@ -12,7 +37,7 @@ test('Windows 打包/安装产物：文件访问、数据目录、字号与重�
   try {
     running = await launch(data, executablePath);
     expect(await running.app.evaluate(({ app }) => app.isPackaged)).toBe(true);
-    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.2.0');
+    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.3.0');
     expect(await running.app.evaluate(({ app }) => app.getPath('userData'))).toBe(data);
     await select(running.app, running.page, filename); await scroll(running.page, 15000);
     expect(await topOffset(running.page)).toBeGreaterThan(1000);

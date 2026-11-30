@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { FONT, PDF_ZOOM, DEFAULT_PREFERENCES, type Anchor, type ReaderDocument, type OpenResult, type LibraryEntry, type Preferences, type TimerSnapshot, type ManageCommand } from '../../shared/types';
+import { FONT, PDF_ZOOM, DEFAULT_PREFERENCES, FORMAT_LABEL, type Anchor, type ReaderDocument, type OpenResult, type LibraryEntry, type Preferences, type TimerSnapshot, type ManageCommand, type BatchProgress } from '../../shared/types';
 import { blockAt } from '../../core/position';
 import { Reader, type ReaderHandle } from './Reader';
 import { Sidebar, type SidebarTab } from './Sidebar';
 import { Timer } from './Timer';
 import { Settings } from './Settings';
+import { DataTools } from './DataTools';
 import { NavigationHistory } from '../../core/navigation';
 import { searchText, type SearchMatch } from '../../core/search';
 const PdfReader = lazy(() => import('./PdfReader').then((module) => ({ default: module.PdfReader })));
@@ -13,6 +14,7 @@ function BookIcon({ large = false }: { large?: boolean }) {
   return <svg width={large ? 72 : 25} height={large ? 72 : 25} viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 12C18 8 10 8 5 10v28c6-2 13-2 19 2 6-4 13-4 19-2V10c-5-2-13-2-19 2Zm0 0v28" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><path d="M11 17c3-.6 5-.3 8 1m-8 6c3-.6 5-.3 8 1m10-7c3-1.3 5-1.6 8-1m-8 8c3-1.3 5-1.6 8-1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
 export function App() {
+  const [focusMode, setFocusMode] = useState(false), [batchProgress, setBatchProgress] = useState<BatchProgress>();
   const [book, setBook] = useState<ReaderDocument | null>(null), [documentKey, setDocumentKey] = useState(0);
   const [fontSize, setFontSize] = useState<number>(FONT.initial), [loading, setLoading] = useState(true), [ready, setReady] = useState(false), [pdfBusy, setPdfBusy] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]), [preferences, setPreferences] = useState<Preferences>({ ...DEFAULT_PREFERENCES });
@@ -73,6 +75,7 @@ export function App() {
   };
   const openRef = useRef(open); openRef.current = open;
   const saveRef = useRef(save); saveRef.current = save;
+  const extraKeys = useRef<(event: KeyboardEvent) => void>(() => {});
   const addBookmarkRef = useRef<() => void>(() => {});
   useEffect(() => {
     let active = true;
@@ -80,16 +83,20 @@ export function App() {
       if (!active) return;
       setFontSize(size); current.current.fontSize = size; setLibrary(entries); setPreferences(prefs); preferencesRef.current = prefs; setTimer(clock); apply(result); if (notice) setWarning(notice);
     }).catch(() => { if (active) setMessage('初始化失败，请尝试打开文件。'); }).finally(() => { if (active) { initialized.current = true; setReady(true); setLoading(false); } });
+    const offBatch = window.reader.onBatch((progress) => { setBatchProgress(progress); if (progress.library) setLibrary(progress.library); });
     const offWarning = window.reader.onWarning(setWarning);
     const offClosing = window.reader.onClosing(() => { closing.current = true; void saveRef.current().finally(() => window.reader.closeReady()); });
     const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      extraKeys.current(event);
+      if (event.defaultPrevented || document.querySelector('.alarm-backdrop') || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable=true]')) return;
       if (!(event.ctrlKey || event.metaKey)) return;
       if (event.key.toLowerCase() === 'o') { event.preventDefault(); void openRef.current(); }
       if (event.key.toLowerCase() === 'd') { event.preventDefault(); addBookmarkRef.current(); }
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }
     };
     window.addEventListener('keydown', keydown);
-    return () => { active = false; offWarning(); offClosing(); window.removeEventListener('keydown', keydown); clearTimeout(saveTimer.current); clearTimeout(toastTimer.current); };
+    return () => { active = false; offBatch(); offWarning(); offClosing(); window.removeEventListener('keydown', keydown); clearTimeout(saveTimer.current); clearTimeout(toastTimer.current); };
   }, []);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)'), changed = () => setSystemDark(media.matches);
@@ -173,10 +180,38 @@ export function App() {
     pageCount.current = pages; const next = { ...currentBook, length: pages }; current.current.book = next; setBook(next);
     setLibrary((entries) => entries.map((entry) => entry.id === next.id ? { ...entry, length: pages } : entry)); void save(false);
   };
+  const toggleFocus = () => {
+    const target = reader.current?.capture() || current.current.anchor;
+    setFocusMode((value) => !value);
+    requestAnimationFrame(() => { reader.current?.restore(target); document.querySelector<HTMLElement>('.reader-viewport')?.focus({ preventScroll: true }); });
+  };
+  extraKeys.current = (event) => {
+    if (event.key === 'Escape') {
+      const modal = document.querySelector('.alarm-backdrop');
+      if (modal) { event.preventDefault(); (modal.querySelector('[data-escape]') as HTMLButtonElement)?.click(); return; }
+      const panel = document.querySelector('.settings-panel, .timer-panel');
+      if (panel) { event.preventDefault(); (panel.querySelector('.panel-heading button') as HTMLButtonElement)?.click(); return; }
+      if (searchOpen) { event.preventDefault(); setSearchOpen(false); return; }
+      event.preventDefault(); if (focusMode) toggleFocus(); else void window.reader.fullscreen('exit'); return;
+    }
+    if (event.key === 'F11') { event.preventDefault(); void window.reader.fullscreen('toggle'); return; }
+    if (document.querySelector('.alarm-backdrop') || (event.target as HTMLElement)?.closest('input, textarea, select, button, a, [contenteditable=true]')) return;
+    if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); goBack(); return; }
+    if (['PageDown', 'PageUp', ' '].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const viewport = document.querySelector<HTMLElement>('.reader-viewport');
+      if (viewport) { event.preventDefault(); viewport.scrollBy({ top: viewport.clientHeight * .9 * (event.key === 'PageUp' || (event.key === ' ' && event.shiftKey) ? -1 : 1), behavior: 'instant' }); }
+    }
+  };
+  const dropFiles = async (files: File[]) => {
+    const token = ++opening.current; setLoading(true); await save();
+    try { const result = await window.reader.importDropped(files); if (token === opening.current && !closing.current) apply(result); }
+    catch { setWarning('拖拽导入失败，请使用打开文件入口。'); }
+    finally { if (token === opening.current) setLoading(false); }
+  };
   const pdf = book?.format === 'pdf', busy = loading || pdfBusy;
   const progress = book?.length ? Math.min(100, Math.round(anchor.offset / Math.max(1, book.length - 1) * 100)) : 0;
   const theme = preferences.theme === 'system' ? systemDark ? 'dark' : 'light' : preferences.theme;
-  return <div className="app-shell" data-theme={theme}>
+  return <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`} data-theme={theme} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => { event.preventDefault(); if (event.dataTransfer.files.length) void dropFiles(Array.from(event.dataTransfer.files)); else setMessage('请拖入本地文件，不支持文本或 URL。'); }}>
     <header className="toolbar">
       <button className={`menu-toggle icon-button ${preferences.sidebarVisible ? 'selected' : ''}`} aria-label={preferences.sidebarVisible ? '隐藏阅读菜单' : '显示阅读菜单'} aria-expanded={preferences.sidebarVisible} disabled={!ready} onClick={toggleSidebar}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="1.6" /><path d="M9 4v16M5.5 8h1M5.5 12h1" stroke="currentColor" strokeWidth="1.6" /></svg></button>
       <div className="brand"><BookIcon /><span>简读</span><span className="brand-caption">EBOOK READER</span></div><div className="toolbar-divider" />
@@ -192,27 +227,30 @@ export function App() {
         <Timer initial={timer} onError={setWarning} />
       </div>
     </header>
-    <div className="reading-tools"><button className="plain-small" aria-label="返回上一阅读位置" disabled={!book || !history.current.has(book.id) || busy} onClick={goBack}>← 返回</button><button className="plain-small" disabled={!book || busy} onClick={() => { setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }}>书内搜索</button><Settings preferences={preferences} onChange={(input) => { reader.current?.capture(); void persistPreferences(input); }} />
+    {focusMode && <button className="focus-exit plain-small" onClick={toggleFocus}>退出专注 · Esc</button>}
+    <div className="reading-tools"><button className="plain-small" onClick={toggleFocus}>专注阅读</button><button className="plain-small" title="F11 切换，Esc 退出" onClick={() => void window.reader.fullscreen('toggle')}>全屏</button><button className="plain-small" aria-label="返回上一阅读位置" disabled={!book || !history.current.has(book.id) || busy} onClick={goBack}>← 返回</button><button className="plain-small" disabled={!book || busy} onClick={() => { setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }}>书内搜索</button><Settings preferences={preferences} onChange={(input) => { reader.current?.capture(); void persistPreferences(input); }} />
+      <DataTools key={book?.id || 'welcome'} book={book} save={save} apply={apply} onError={setWarning} onMerge={(result) => { if (result.library) { setLibrary(result.library); const entry = result.library.find((item) => item.id === current.current.book?.id); if (entry) jump(entry.anchor, false); } if (result.preferences) { setPreferences(result.preferences); preferencesRef.current = result.preferences; } if (result.fontSize) { setFontSize(result.fontSize); current.current.fontSize = result.fontSize; } notify('阅读数据已合并'); }} />
       {pdf && <><select aria-label="PDF 适应模式" value={preferences.pdfMode} onChange={(event) => { reader.current?.capture(); void persistPreferences({ pdfMode: event.target.value as Preferences['pdfMode'] }); }}><option value="manual">手动缩放</option><option value="width">适应宽度</option><option value="page">适应整页</option></select><form onSubmit={(event) => { event.preventDefault(); const page = Number(pageInput); if (Number.isInteger(page) && page >= 1 && page <= book.length) { jump({ offset: page - 1, top: 0 }); setPageInput(''); } else setMessage(`请输入 1–${book.length} 的页码。`); }}><input type="number" aria-label="跳转页码" min="1" max={book.length} value={pageInput} placeholder={String(anchor.offset + 1)} onChange={(event) => setPageInput(event.target.value)} /><span>/ {book.length}</span><button className="plain-small" disabled={busy}>跳页</button></form></>}
     </div>
-    {searchOpen && <div className="search-bar" role="search"><input ref={searchInput} aria-label="书内搜索关键词" placeholder="搜索整本书 · Ctrl+F" value={query} maxLength={500} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setSearchOpen(false); if (event.key === 'Enter') cycleMatch(event.shiftKey ? -1 : 1); }} /><output aria-label="搜索结果数量" aria-live="polite">{searching ? '正在搜索全文…' : query ? matches.length ? `${matchIndex + 1} / ${matches.length}` : pdf ? '无结果；扫描页无文字层时无法搜索（不含 OCR）' : '无结果' : '输入关键词'}</output><button aria-label="上一个搜索结果" disabled={!matches.length || searching} onClick={() => cycleMatch(-1)}>↑</button><button aria-label="下一个搜索结果" disabled={!matches.length || searching} onClick={() => cycleMatch(1)}>↓</button><button aria-label="关闭搜索" onClick={() => setSearchOpen(false)}>×</button></div>}
+    {searchOpen && <div className="search-bar" role="search"><input ref={searchInput} aria-label="书内搜索关键词" placeholder="搜索整本书 · Ctrl+F" value={query} maxLength={500} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSearchOpen(false); } if (event.key === 'Enter') cycleMatch(event.shiftKey ? -1 : 1); }} /><output aria-label="搜索结果数量" aria-live="polite">{searching ? '正在搜索全文…' : query ? matches.length ? `${matchIndex + 1} / ${matches.length}` : pdf ? '无结果；扫描页无文字层时无法搜索（不含 OCR）' : '无结果' : '输入关键词'}</output><button aria-label="上一个搜索结果" disabled={!matches.length || searching} onClick={() => cycleMatch(-1)}>↑</button><button aria-label="下一个搜索结果" disabled={!matches.length || searching} onClick={() => cycleMatch(1)}>↓</button><button aria-label="关闭搜索" onClick={() => setSearchOpen(false)}>×</button></div>}
+    {batchProgress && <details className="import-report" open={batchProgress.running}><summary>导入 {batchProgress.items.length} / {batchProgress.total} · 成功 {batchProgress.items.filter((item) => item.status === 'success').length} · 失败 {batchProgress.items.filter((item) => item.status === 'error').length}{batchProgress.running ? ' · 正在处理' : ' · 已结束'}</summary>{batchProgress.running && <button className="plain-small" onClick={() => void window.reader.cancelImport()}>取消剩余导入</button>}<ul>{batchProgress.items.map((item, index) => <li key={index}>{item.status === 'success' ? '✓' : item.status === 'duplicate' ? '↪' : '×'} {item.name}{item.message && `：${item.message}`}</li>)}</ul></details>}
     {warning && <div className="notice warning" role="alert"><span>{warning}</span><button aria-label="关闭保存提示" onClick={() => setWarning('')}>×</button></div>}
     {message && <div className="notice" role="alert"><span>{message}</span><button aria-label="关闭提示" onClick={() => setMessage('')}>×</button></div>}
     {book?.changed && <div className="notice recovery-notice"><span>旧进度与书签仍可恢复，重置需要确认。</span><button className="plain-small" disabled={managing} onClick={() => void manage({ action: 'keep', fileId: book.id })}>保留进度继续阅读</button><button className="plain-small" disabled={managing} onClick={() => setConfirmation({ action: 'reset', fileId: book.id })}>重置进度与书签</button></div>}
     {relocationChoice && <div className="notice recovery-notice"><span>所选文件未关联原书。可以作为新书导入，原记录仍保留。</span><button className="plain-small" disabled={busy} onClick={() => void relocate(relocationChoice, true)}>作为新书导入</button><button className="plain-small" onClick={() => setRelocationChoice(null)}>保留旧记录</button></div>}
     <div className="workspace">
-      {preferences.sidebarVisible && <><button className="sidebar-scrim" aria-label="收起阅读菜单" onClick={toggleSidebar} /><Sidebar library={library} book={book} tab={tab} onTab={setTab} loading={busy || managing} chaptersEnabled={preferences.txtChapters} onRemove={(id) => setConfirmation({ action: 'remove', fileId: id })} onRelocate={(id) => void relocate(id)} onOpen={(id) => void open(id)} onJump={jump} onAddBookmark={() => void addBookmark()} onRemoveBookmark={(id) => void removeBookmark(id)} /></>}
+      {preferences.sidebarVisible && !focusMode && <><button className="sidebar-scrim" aria-label="收起阅读菜单" onClick={toggleSidebar} /><Sidebar library={library} book={book} tab={tab} onTab={setTab} loading={busy || managing} chaptersEnabled={preferences.txtChapters} onRemove={(id) => setConfirmation({ action: 'remove', fileId: id })} onRelocate={(id) => void relocate(id)} onOpen={(id) => void open(id)} onJump={jump} onAddBookmark={() => void addBookmark()} onRemoveBookmark={(id) => void removeBookmark(id)} /></>}
       <main className="main-content" aria-busy={busy}>
         {book && !book.empty ? pdf ? <Suspense fallback={<div className="pdf-opening">正在准备 PDF…</div>}><PdfReader key={`${book.id}:${documentKey}`} ref={reader} document={book} scale={preferences.pdfScale} mode={preferences.pdfMode} matches={matches} onOutline={(toc) => setBook((current) => current && ({ ...current, toc }))} onPosition={position} onReady={pdfReady} onLoaded={() => setPdfBusy(false)} onError={(text) => { setPdfBusy(false); setMessage(text); }} /></Suspense> : <Reader key={`${book.id}:${documentKey}`} ref={reader} document={book} fontSize={fontSize} preferences={preferences} matches={matches} onLink={jump} onPosition={position} /> : <div className="welcome">
           <div className="welcome-art"><div className="art-orbit" /><BookIcon large /><span className="art-dot" /></div><div className="eyebrow">把时间留给阅读</div>
           <h1>{book?.empty ? '这一页，还是空白' : '好故事，从这里翻开'}</h1><p>{book?.empty ? '这个文件没有可阅读的内容。换一份文字，继续阅读。' : '打开一本本地电子书，让文字慢慢铺开。'}<br />{!book?.empty && '下次回来，依然是你读到的那一页。'}</p>
-          <button className="primary-button" disabled={!ready} onClick={() => void open()}>打开电子书 <span aria-hidden="true">↗</span></button><div className="welcome-hint">TXT · EPUB · PDF <span> / </span> 仅在本地读取</div>
+          <button className="primary-button" disabled={!ready} onClick={() => void open()}>打开电子书 <span aria-hidden="true">↗</span></button><div className="welcome-hint">{FORMAT_LABEL}<span> / </span> 仅在本地读取</div>
         </div>}
         {busy && <div className="loading-overlay" role="status"><span className="spinner" /><span>正在打开电子书…</span></div>}
       </main>
     </div>
     {toast && <div className="toast" role="status">✓ {toast}</div>}
-    {confirmation && <div className="alarm-backdrop"><section className="alarm-dialog" role="alertdialog" aria-label={confirmation.action === 'remove' ? '移除电子书' : '重置阅读记录'}><h2>{confirmation.action === 'remove' ? '从书库移除？' : '重置进度与书签？'}</h2><p>{confirmation.action === 'remove' ? '将移除这本书的进度和书签记录，原文件不会删除。' : '旧记录将先保存恢复副本，再从开头阅读并清空当前书签。'}</p><div><button className="plain-small" disabled={managing} onClick={() => setConfirmation(null)}>取消</button><button className="solid-small" disabled={managing} onClick={() => void manage(confirmation)}>{confirmation.action === 'remove' ? '确认移除' : '确认重置'}</button></div></section></div>}
+    {confirmation && <div className="alarm-backdrop"><section className="alarm-dialog" role="alertdialog" aria-label={confirmation.action === 'remove' ? '移除电子书' : '重置阅读记录'}><h2>{confirmation.action === 'remove' ? '从书库移除？' : '重置进度与书签？'}</h2><p>{confirmation.action === 'remove' ? '将移除这本书的进度和书签记录，原文件不会删除。' : '旧记录将先保存恢复副本，再从开头阅读并清空当前书签。'}</p><div><button className="plain-small" data-escape disabled={managing} onClick={() => setConfirmation(null)}>取消</button><button className="solid-small" disabled={managing} onClick={() => void manage(confirmation)}>{confirmation.action === 'remove' ? '确认移除' : '确认重置'}</button></div></section></div>}
     <footer className="statusbar"><span className="status-left"><span className="status-dot" />{book ? book.empty ? '空文件' : pdf ? `PDF · ${book.length} 页` : `${book.encoding} · ${book.length.toLocaleString()} 字符` : '你的文字，只留在本地'}</span>
       {book && !book.empty ? <span className="reading-progress" aria-label="阅读进度"><span>{pdf ? `第 ${anchor.offset + 1} / ${book.length} 页` : `已读 ${progress}%`}</span><span className="progress-track"><i style={{ width: `${progress}%` }} /></span></span> : <span className="footer-caption">简单一点，读得久一点。</span>}
     </footer>

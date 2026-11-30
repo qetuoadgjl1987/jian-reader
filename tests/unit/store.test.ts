@@ -70,7 +70,7 @@ it('旧版状态无损迁移为书库，字号、最近书籍和进度保持不�
   const { format, bookmarks, ...old } = a;
   await fs.writeFile(path.join(dir, 'state.json'), JSON.stringify({ schemaVersion: 1, fontSize: 24, recent: { id: a.id, path: a.path }, files: { [a.id]: old } }));
   const store = new StateStore(dir); await store.load();
-  expect(store.warning).toBeUndefined(); expect(store.state.schemaVersion).toBe(3); expect(store.state.fontSize).toBe(24);
+  expect(store.warning).toBeUndefined(); expect(store.state.schemaVersion).toBe(4); expect(store.state.fontSize).toBe(24);
   expect((await fs.readdir(dir)).some((name) => name.startsWith('state.json.v1-backup-'))).toBe(true);
   expect(store.library()[0]).toMatchObject({ name: 'legacy.txt', format: 'txt', anchor: a.anchor, bookmarks: [] });
   expect(store.state.preferences.sidebarVisible).toBe(true);

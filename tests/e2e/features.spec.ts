@@ -4,6 +4,7 @@ import path from 'node:path';
 import { launch, temporary, select, close, state, scroll, topOffset, visibleOffset, novel } from './helpers';
 import { makeEpub, makePdf } from '../fixtures/books';
 import { fileId } from '../../src/main/identity';
+import { FORMAT_LABEL } from '../../src/shared/types';
 
 let directory: string, app: ElectronApplication | undefined;
 test.beforeEach(async () => { directory = await temporary(); });
@@ -92,9 +93,9 @@ test('旧版本数据迁移、受限书库读取与损坏新格式的恢复', as
   await page.getByRole('tab', { name: /^书签/ }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(1);
   await page.getByRole('button', { name: '重置进度与书签', exact: true }).click(); await page.getByRole('button', { name: '确认重置', exact: true }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(0);
   expect((await page.evaluate((path) => window.reader.openLibrary(path), filename)).status).toBe('error');
-  for (const [name, content, message] of [['损坏.epub', 'broken', 'EPUB'], ['损坏.pdf', '%PDF-1.7\nbroken', 'PDF'], ['未知.mobi', 'broken', 'TXT、EPUB 或 PDF']]) {
+  for (const [name, content, message] of [['损坏.epub', 'broken', 'EPUB'], ['损坏.pdf', '%PDF-1.7\nbroken', 'PDF'], ['未知.mobi', 'broken', FORMAT_LABEL]]) {
     const target = path.join(directory, name); await fs.writeFile(target, content); await select(app, page, target); await expect(page.getByRole('alert')).toContainText(message);
   }
   await select(app, page, filename); await expect(page.locator('.text-block').first()).toContainText('故事还很长');
-  await close(app); app = undefined; expect((await state(directory)).schemaVersion).toBe(3);
+  await close(app); app = undefined; expect((await state(directory)).schemaVersion).toBe(4);
 });

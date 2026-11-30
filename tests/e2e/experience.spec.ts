@@ -1,0 +1,82 @@
+import { test, expect, type ElectronApplication } from '@playwright/test';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import iconv from 'iconv-lite';
+import { launch, temporary, select, close, state, scroll, topOffset, visibleOffset, novel } from './helpers';
+import { makeDocx, makeOdt } from '../fixtures/formats';
+
+let directory: string, app: ElectronApplication | undefined;
+test.beforeEach(async () => { directory = await temporary(); });
+test.afterEach(async () => { if (app) await app.close().catch(() => {}); app = undefined; await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+test('多选混合导入：首个成功文件保持展示，重复、失败、取消及进度隔离', async () => {
+  const files = ['旧.txt', '坏.docx', '首个.docx', '另一份.odt'].map((name) => path.join(directory, name));
+  for (const [index, input] of [novel(), 'broken', makeDocx(10), makeOdt(10)].entries()) await fs.writeFile(files[index], input);
+  const running = await launch(directory); app = running.app; const { page } = running; await select(app, page, files[0]); await scroll(page); const offset = await topOffset(page);
+  await app.evaluate(({ dialog }, paths) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths }); }, [files[1], files[2], files[2], files[3]]);
+  await page.getByRole('button', { name: '打开文件', exact: true }).click(); await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.import-report summary')).toContainText('已结束');
+  await expect(page.locator('.current-file')).toHaveText('首个.docx'); await expect(page.locator('.import-report summary')).toContainText('成功 2');
+  await page.locator('.import-report summary').click(); await expect(page.locator('.import-report')).toContainText('重复路径'); await expect(page.locator('.import-report')).toContainText('坏.docx');
+  await page.getByRole('button', { name: '阅读 旧.txt', exact: true }).click(); await expect.poll(() => visibleOffset(page, offset)).toBe(true);
+  const result = await page.evaluate(() => window.reader.importDropped(['C:/fake.txt'] as unknown as File[])); expect(result.status).toBe('error');
+  const handle = await fs.open(path.join(directory, '等待.txt'), 'w'); await handle.writeFile(novel(150000)); await handle.close();
+  await app.evaluate(({ dialog }, paths) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths }); }, [files[2], path.join(directory, '等待.txt'), files[3]]);
+  await page.getByRole('button', { name: '打开文件', exact: true }).click(); await page.getByRole('button', { name: '取消剩余导入' }).click(); await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.import-report summary')).toContainText('已结束');
+});
+test('原生 File 拖拽通过预加载路径提取，单文件及多文件复用导入队列', async () => {
+  const first = path.join(directory, '拖入.txt'), second = path.join(directory, '拖入.html');
+  await fs.writeFile(first, '从桌面拖入的中文正文'); await fs.writeFile(second, '<article><h1>拖入 HTML</h1><p>正文</p></article>');
+  const running = await launch(directory); app = running.app; const { page } = running;
+  await page.evaluate(() => { const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.id = 'native-drop-fixture'; document.body.append(input); });
+  const drag = async (paths: string[]) => {
+    await page.locator('#native-drop-fixture').setInputFiles(paths);
+    await page.evaluate(() => { const transfer = new DataTransfer(); for (const file of (document.getElementById('native-drop-fixture') as HTMLInputElement).files!) transfer.items.add(file); document.querySelector('.app-shell')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer })); });
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  };
+  await drag([first]); await expect(page.locator('.current-file')).toHaveText('拖入.txt'); await expect(page.locator('.reader-page')).toContainText('桌面拖入');
+  await drag([second, first]); await expect(page.locator('.current-file')).toHaveText('拖入.html'); await expect(page.locator('.import-report summary')).toContainText('成功 2');
+});
+test('全屏、专注退出、快捷键和输入优先；专注时闹钟仍可操作', async () => {
+  const filename = path.join(directory, '键盘.txt'); await fs.writeFile(filename, `第一章 开始\n${novel()}\n第二章 结束\n${novel()}`);
+  const running = await launch(directory); app = running.app; const { page } = running; await select(app, page, filename); await scroll(page, 8000); const origin = await topOffset(page);
+  await app.evaluate(({ Notification, BrowserWindow }) => { Notification.prototype.show = function () {}; BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true); });
+  await page.keyboard.press('F11'); await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(true);
+  await page.keyboard.press('Control+f'); await expect(page.getByRole('search')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.getByRole('search')).toHaveCount(0); expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(true);
+  await page.keyboard.press('Escape'); await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(false);
+  await page.getByRole('button', { name: '专注阅读', exact: true }).click(); await expect(page.locator('.sidebar')).toHaveCount(0); await expect(page.getByRole('button', { name: '退出专注 · Esc' })).toBeVisible(); await expect.poll(() => visibleOffset(page, origin)).toBe(true);
+  await page.locator('.reader-viewport').focus(); await page.keyboard.press('PageDown'); await expect.poll(() => topOffset(page)).toBeGreaterThan(origin);
+  await page.evaluate(() => window.reader.timer({ action: 'setAlarm', at: Date.now() + 250 })); await expect(page.getByRole('alertdialog')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.getByRole('alertdialog')).toHaveCount(0); await expect(page.locator('.app-shell')).toHaveClass(/focus-mode/);
+  await page.keyboard.press('Escape'); await expect(page.locator('.sidebar')).toBeVisible();
+  await page.getByRole('tab', { name: '目录', exact: true }).click(); await page.getByRole('button', { name: '第二章 结束', exact: true }).click(); await page.keyboard.press('Alt+ArrowLeft'); await expect(page.getByRole('button', { name: '返回上一阅读位置' })).toBeDisabled();
+  await page.getByRole('tab', { name: /^我的书库/ }).click(); await page.getByLabel('查找书库').focus(); const before = await topOffset(page); await page.keyboard.press('Space'); expect(await topOffset(page)).toBe(before);
+  await page.setViewportSize({ width: 600, height: 540 }); await page.screenshot({ path: 'test-results/experience-narrow.png' });
+});
+test('数据导出、预览取消、跨数据目录合并、重复导入及定位核对', async () => {
+  const filename = path.join(directory, '原书.txt'), backup = path.join(directory, '阅读数据.json'), data = path.join(directory, 'one'), second = path.join(directory, 'two'); await fs.writeFile(filename, novel());
+  let running = await launch(data); app = running.app; let { page } = running; await select(app, page, filename); await scroll(page); await page.getByRole('button', { name: '添加书签', exact: true }).click();
+  await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, filename);
+  await page.getByRole('button', { name: '导出阅读数据', exact: true }).click(); await expect(page.getByRole('alert').first()).toContainText('不能覆盖原书'); expect(await fs.readFile(filename, 'utf8')).toBe(novel());
+  await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, backup);
+  await page.getByRole('button', { name: '导出阅读数据', exact: true }).click(); await expect.poll(() => fs.stat(backup).then(() => true).catch(() => false)).toBe(true); await close(app); app = undefined;
+  running = await launch(second); app = running.app; page = running.page;
+  const choose = async () => { await app!.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, backup); await page.getByRole('button', { name: '导入阅读数据', exact: true }).click(); await expect(page.getByRole('dialog', { name: '数据导入预览' })).toContainText('1 本书'); };
+  await choose(); await page.getByRole('button', { name: '取消导入' }).click(); expect(Object.keys((await state(second)).files)).toHaveLength(0);
+  await choose(); await page.getByRole('button', { name: '确认合并' }).click(); await expect(page.getByRole('dialog', { name: '数据导入预览' })).toHaveCount(0); expect(Object.keys((await state(second)).files)).toHaveLength(1);
+  await page.getByRole('button', { name: '阅读 原书.txt', exact: true }).click(); await expect(page.getByRole('alert').last()).toContainText('定位文件');
+  const moved = path.join(directory, '已移动.txt'); await fs.rename(filename, moved); await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, moved);
+  await page.getByRole('button', { name: '定位文件 原书.txt', exact: true }).click(); await expect(page.locator('.current-file')).toHaveText('已移动.txt');
+  await choose(); await page.getByLabel('冲突处理 原书.txt').selectOption('incoming'); await page.getByRole('button', { name: '确认合并' }).click(); await expect(page.getByRole('dialog', { name: '数据导入预览' })).toHaveCount(0);
+  const stored = await state(second); expect(Object.keys(stored.files)).toHaveLength(1); expect(Object.values(stored.files).map((record: any) => record.bookmarks.length)).toEqual([1]); expect(stored.timer.alarmAt).toBeNull();
+  await fs.writeFile(backup, '{"kind":"jian-reader-backup","version":99}'); await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, backup); await page.getByRole('button', { name: '导入阅读数据', exact: true }).click(); await expect(page.getByRole('alert').first()).toContainText('版本'); expect(Object.keys((await state(second)).files)).toHaveLength(1);
+});
+test('TXT 手动编码预览不影响阅读，错误反馈、应用、重启与移动后保留选择', async () => {
+  const filename = path.join(directory, '编码.txt'); await fs.writeFile(filename, iconv.encode(novel(), 'gb18030'));
+  let running = await launch(directory); app = running.app; let { page } = running; await select(app, page, filename); await scroll(page); const origin = await topOffset(page); await page.getByRole('button', { name: '添加书签', exact: true }).click();
+  await page.getByRole('button', { name: 'TXT 编码', exact: true }).click(); await page.getByLabel('TXT 编码选择').selectOption('utf8'); await page.getByRole('button', { name: '预览编码', exact: true }).click(); await expect(page.getByRole('alert').first()).toContainText('解码'); await expect(page.getByRole('button', { name: '应用编码' })).toBeDisabled();
+  await page.getByLabel('TXT 编码选择').selectOption('gbk'); await page.getByRole('button', { name: '预览编码', exact: true }).click(); await expect(page.getByLabel('编码预览正文')).toContainText('山间的风'); await expect.poll(() => visibleOffset(page, origin)).toBe(true);
+  await page.getByRole('button', { name: '取消编码修改' }).click(); expect(Object.values((await state(directory)).files).map((record: any) => record.txtEncoding)).toEqual(['auto']);
+  await page.getByRole('button', { name: 'TXT 编码', exact: true }).click(); await page.getByLabel('TXT 编码选择').selectOption('gb18030'); await page.getByRole('button', { name: '预览编码', exact: true }).click(); await page.getByRole('button', { name: '应用编码' }).click(); await expect(page.getByRole('dialog', { name: 'TXT 编码预览' })).toHaveCount(0);
+  await close(app); app = undefined; running = await launch(directory); app = running.app; page = running.page; await expect.poll(() => visibleOffset(page, origin)).toBe(true); expect(Object.values((await state(directory)).files).map((record: any) => record.txtEncoding)).toEqual(['gb18030']);
+  const moved = path.join(directory, '移动编码.txt'); await fs.rename(filename, moved); await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, moved); await page.getByRole('button', { name: '定位文件 编码.txt', exact: true }).click(); await expect(page.locator('.current-file')).toHaveText('移动编码.txt'); expect(Object.values((await state(directory)).files).map((record: any) => record.txtEncoding)).toEqual(['gb18030']);
+});

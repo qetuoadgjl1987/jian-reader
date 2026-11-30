@@ -113,6 +113,6 @@ test('EPUB 旧内容模型迁移保留旧副本，并恢复原正文附近与书
   let running = await launch(directory); app = running.app; let { page } = running; await expect(page.locator('.recovery-notice')).toBeVisible(); await expect.poll(() => visibleOffset(page, mapped.offset)).toBe(true);
   await page.getByRole('tab', { name: /^书签/ }).click(); await expect(page.locator('.bookmark-jump')).toHaveCount(1); await page.locator('.bookmark-jump').click(); await expect.poll(() => visibleOffset(page, mapped.offset)).toBe(true);
   await page.getByRole('button', { name: '保留进度继续阅读', exact: true }).click(); await close(app); app = undefined;
-  const saved = await state(directory); expect(saved.schemaVersion).toBe(3); expect(saved.files[id].contentVersion).toBe(2); expect(saved.files[id].bookmarks).toHaveLength(1); expect((await fs.readdir(directory)).some((name) => name.startsWith('state.json.v2-backup-'))).toBe(true);
+  const saved = await state(directory); expect(saved.schemaVersion).toBe(4); expect(saved.files[id].contentVersion).toBe(2); expect(saved.files[id].bookmarks).toHaveLength(1); expect((await fs.readdir(directory)).some((name) => name.startsWith('state.json.v2-backup-'))).toBe(true);
   running = await launch(directory); app = running.app; page = running.page; await expect.poll(() => visibleOffset(page, mapped.offset)).toBe(true); await expect(page.locator('.recovery-notice')).toHaveCount(0);
 });

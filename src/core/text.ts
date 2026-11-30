@@ -1,16 +1,22 @@
 import iconv from 'iconv-lite';
-import type { TextBlock } from '../shared/types';
+import type { TextBlock, TxtEncoding } from '../shared/types';
 
 export class DecodeError extends Error {
   constructor() { super('文件可能无法正确解码，请选择 UTF-8、GBK 或 GB18030 编码的 TXT 文件。'); }
 }
-export function decodeText(bytes: Uint8Array): { text: string; encoding: string } {
+export function decodeText(bytes: Uint8Array, selected: TxtEncoding = 'auto'): { text: string; encoding: string } {
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   let text: string;
   let encoding = 'UTF-8';
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  try {
+    if (selected === 'gbk' || selected === 'gb18030') {
+      text = iconv.decode(Buffer.from(bytes), selected);
+      if (text.includes('\ufffd') || !iconv.encode(text, selected).equals(Buffer.from(bytes))) throw new DecodeError();
+      encoding = selected.toUpperCase();
+    } else text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }
   catch {
-    if (bom) throw new DecodeError();
+    if (bom || selected !== 'auto') throw new DecodeError();
     encoding = 'GB18030';
     text = iconv.decode(Buffer.from(bytes), 'gb18030');
     // Round-trip rejects illegal/truncated byte sequences, including silent replacements.
