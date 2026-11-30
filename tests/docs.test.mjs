@@ -86,12 +86,18 @@ function assertIncrementalCoverage(planMarkdown) {
 
 function assertPendingFormatCoverage(planMarkdown) {
   const pending = section(planMarkdown, '## 11. 新增格式要求（已确认，待实现）');
-  const expected = [['N-10', /\.docx\b/], ['N-11', /\.doc\b/]];
+  const expected = [
+    ['N-10', /\.docx\b/],
+    ['N-11', /\.doc\b/],
+    ['N-12', /Markdown.*\.md\b/],
+    ['N-13', /RTF.*\.rtf\b/],
+    ['N-14', /ODT.*\.odt\b/]
+  ];
   const rows = [...pending.matchAll(/^\|\s*(N-\d{2})\s*\|([^\n]*)\|\s*$/gm)];
   const actual = rows.map((row) => row[1]);
   assert.equal(new Set(actual).size, actual.length, '新增格式存在重复需求编号');
   assert.deepEqual(actual.sort(), expected.map(([id]) => id).sort(),
-    '必须分别覆盖 DOCX 与旧版 DOC 新增格式');
+    '必须分别覆盖五种已确认新增格式');
   for (const [id, format] of expected) {
     const cells = rows.find((row) => row[1] === id)[2].split('|').map((cell) => cell.trim());
     assert.equal(cells.length, 4, `${id} 必须包含格式、复用基础、新增边界和验证`);
@@ -104,9 +110,9 @@ function assertPendingFormatCoverage(planMarkdown) {
   assert.match(pending, /只读阅读能力/);
   assert.match(pending, /当前 1\.2 仍只支持 TXT \/ EPUB \/ PDF/,
     '计划支持的格式不能写成当前已实现能力');
-  assert.match(pending, /其他候选（待确认，不纳入已确认范围）/,
-    '候选格式必须与已确认需求分开');
-  assert.doesNotMatch(section(planMarkdown, '## 10. 后续增量需求（1.2 已实现）'), /N-1[01]/,
+  assert.doesNotMatch(pending, /其他候选（待确认|这些候选与 N-10/,
+    '已确认的 Markdown、RTF、ODT 不能继续标为候选');
+  assert.doesNotMatch(section(planMarkdown, '## 10. 后续增量需求（1.2 已实现）'), /N-1[0-4]/,
     '未实现的新格式不能混入已完成的九项增量');
 }
 
@@ -126,14 +132,14 @@ test('九项增量保留需求追踪，并映射至当前正式验收', () => {
   assertIncrementalCoverage(plan);
 });
 
-test('Word 只读要求与已实现增量及其他候选格式分开管理', () => {
+test('五种已确认只读格式分别定义边界，并与已实现增量分开管理', () => {
   assertPendingFormatCoverage(plan);
 });
 
 test('新增格式检查能发现遗漏、重复及缺少复用或验证边界', () => {
-  for (const id of ['N-10', 'N-11']) {
+  for (const id of ['N-10', 'N-11', 'N-12', 'N-13', 'N-14']) {
     const missing = plan.replace(new RegExp(`^\\| ${id} \\|.*(?:\\r?\\n|$)`, 'm'), '');
-    assert.throws(() => assertPendingFormatCoverage(missing), /DOCX 与旧版 DOC/);
+    assert.throws(() => assertPendingFormatCoverage(missing), /五种已确认新增格式/);
   }
   const duplicate = plan.replace(/^(\| N-10 \|.*)$/m, '$1\n$1');
   assert.throws(() => assertPendingFormatCoverage(duplicate), /重复需求编号/);
@@ -143,6 +149,12 @@ test('新增格式检查能发现遗漏、重复及缺少复用或验证边界',
   const missingVerification = plan.replace(/^\| N-11 \|.*$/m,
     '| N-11 | Word `.doc` | 复用文本阅读。 | 提取正文。 | 待补充 |');
   assert.throws(() => assertPendingFormatCoverage(missingVerification), /尚未填写/);
+});
+
+test('新增格式检查拒绝把已确认格式继续标为候选', () => {
+  const staleCandidate = plan.replace('### 11.3 实施顺序与验收',
+    '### 11.4 其他候选（待确认，不纳入已确认范围）\n\nMarkdown、RTF、ODT。\n\n### 11.3 实施顺序与验收');
+  assert.throws(() => assertPendingFormatCoverage(staleCandidate), /不能继续标为候选/);
 });
 
 test('增量检查能发现遗漏、重复编号及未填写的复用范围或验证', () => {
