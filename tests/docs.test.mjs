@@ -27,6 +27,7 @@ function acceptanceIds(markdown) {
 function assertAcceptanceCoverage(productMarkdown, planMarkdown) {
   const expected = acceptanceIds(productMarkdown);
   assert.ok(expected.length > 0, '产品设计必须定义验收标准');
+  assert.equal(new Set(expected).size, expected.length, '产品设计中有重复的验收编号');
   const tableSection = section(planMarkdown, '## 8. 测试与验收');
   const rows = [...tableSection.matchAll(/^\|\s*(\d+)\s*\|([^\n]*)\|\s*$/gm)];
   const actual = rows.map((row) => Number(row[1]));
@@ -55,6 +56,27 @@ test('技术方案逐项覆盖产品验收标准，并提供验证方式及通�
   assertAcceptanceCoverage(product, plan);
 });
 
+test('1.1 格式、书库、计时、闹钟、书签和迁移纳入正式验收及验证表', () => {
+  const acceptance = section(product, '## 验收标准');
+  const requirements = [...acceptance.matchAll(/^(\d+)\.\s+(.+)$/gm)];
+  const verification = section(plan, '## 8. 测试与验收');
+  const features = [
+    { name: 'EPUB / PDF', pattern: /EPUB.*PDF/ },
+    { name: '可隐藏书库', pattern: /书库/ },
+    { name: '阅读计时', pattern: /阅读计时/ },
+    { name: '闹钟', pattern: /闹钟/ },
+    { name: '书签操作', pattern: /书签.*添加.*跳转.*删除/ },
+    { name: '旧版迁移', pattern: /迁移/ }
+  ];
+  for (const { name, pattern } of features) {
+    const requirement = requirements.find((item) => pattern.test(item[2]));
+    assert.ok(requirement, `${name} 必须纳入产品正式验收，不能仅放在补充章节`);
+    const row = verification.match(new RegExp(`^\\|\\s*${requirement[1]}\\s*\\|[^\\n]*$`, 'm'));
+    assert.ok(row, `${name} 缺少对应验证表行`);
+    assert.match(row[0], pattern, `${name} 的验证方式和通过条件必须涵盖该功能`);
+  }
+});
+
 test('文档目录中的本地 Markdown 链接指向存在的文件', () => {
   for (const documentPath of markdownFiles(docsDirectory)) {
     const markdown = readFileSync(documentPath, 'utf8').replace(/```[^\n]*\n[\s\S]*?```/g, '');
@@ -74,13 +96,26 @@ test('覆盖检查能发现缺失或新增但未映射的产品验收项', () =>
   assert.throws(() => assertAcceptanceCoverage(product, missingRow), /全部产品验收项/);
   const normalizedProduct = product.replace(/\r\n/g, '\n');
   const acceptance = section(normalizedProduct, '## 验收标准');
-  const extendedProduct = normalizedProduct.replace(acceptance, `${acceptance.trimEnd()}\n7. 新增的产品验收要求。\n\n`);
+  const nextId = Math.max(...acceptanceIds(product)) + 1;
+  const extendedProduct = normalizedProduct.replace(acceptance, `${acceptance.trimEnd()}\n${nextId}. 新增的产品验收要求。\n\n`);
   assert.throws(() => assertAcceptanceCoverage(extendedProduct, plan), /全部产品验收项/);
+});
+
+test('覆盖检查逐项发现 1.1 新增验收行遗漏', () => {
+  const addedIds = acceptanceIds(product).filter((id) => id > 6);
+  assert.ok(addedIds.length > 0, '必须保留原六项基础验收并补充 1.1 验收项');
+  for (const id of addedIds) {
+    const missingRow = plan.replace(new RegExp(`^\\|\\s*${id}\\s*\\|.*(?:\\r?\\n|$)`, 'm'), '');
+    assert.throws(() => assertAcceptanceCoverage(product, missingRow), /全部产品验收项/,
+      `删除新增验收项 ${id} 的验证行后必须检查失败`);
+  }
 });
 
 test('覆盖检查能发现重复编号和没有验证内容的验收项', () => {
   const duplicate = plan.replace(/^(\| 1 \|.*)$/m, '$1\n$1');
   assert.throws(() => assertAcceptanceCoverage(product, duplicate), /重复的验收编号/);
+  const duplicateProduct = product.replace(/^(1\. .*)$/m, '$1\n$1');
+  assert.throws(() => assertAcceptanceCoverage(duplicateProduct, plan), /重复的验收编号/);
   const emptyMethod = plan.replace(/^\| 1 \|.*$/m, '| 1 | | 正文正确。 |');
   assert.throws(() => assertAcceptanceCoverage(product, emptyMethod), /尚未填写/);
   const placeholder = plan.replace(/^\| 1 \|.*$/m, '| 1 | 单元测试。 | 待补充 |');
