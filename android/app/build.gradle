@@ -1,0 +1,82 @@
+apply plugin: 'com.android.application'
+
+// JDK argument files on Windows can misdecode non-ASCII classpath entries.
+// The build helper supplies a checked ASCII junction, without moving sources.
+tasks.withType(Test).configureEach {
+    defaultCharacterEncoding = 'UTF-8'
+    doFirst {
+        def sourceRoot = System.getenv('JIAN_ANDROID_SOURCE_ROOT')
+        def projectLink = System.getenv('JIAN_ANDROID_PROJECT_LINK')
+        if (sourceRoot && projectLink) {
+            def portable = { File input -> input.absolutePath.startsWith(sourceRoot) ? new File(projectLink + input.absolutePath.substring(sourceRoot.length())) : input }
+            classpath = files(classpath.files.collect(portable))
+            testClassesDirs = files(testClassesDirs.files.collect(portable))
+        }
+    }
+}
+
+android {
+    namespace = "local.jian.reader"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "local.jian.reader"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 10400
+        versionName "1.4.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        localRelease {
+            if (System.getenv('JIAN_ANDROID_KEYSTORE')) {
+                storeFile file(System.getenv('JIAN_ANDROID_KEYSTORE'))
+                storePassword System.getenv('JIAN_ANDROID_STORE_PASSWORD')
+                keyAlias System.getenv('JIAN_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('JIAN_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.qa' }
+        release {
+            if (System.getenv('JIAN_ANDROID_KEYSTORE')) signingConfig signingConfigs.localRelease
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

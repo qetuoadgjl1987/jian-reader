@@ -33,6 +33,7 @@ export interface FileRecord {
   anchor: Anchor; readAt: number; format: BookFormat; title?: string; bookmarks: Bookmark[];
   fingerprint?: string; contentVersion?: number; recovery?: { anchor: Anchor; bookmarks: Bookmark[]; length: number; fingerprint?: string; contentVersion?: number };
   txtEncoding?: TxtEncoding; needsVerification?: boolean;
+  mobileContent?: string;
 }
 export interface ReaderState {
   schemaVersion: 4; fontSize: number; recent: { id: string; path: string } | null;
@@ -54,6 +55,11 @@ export type BookmarkCommand = { action: 'add'; fileId: string; anchor: Anchor; l
 export interface MutationResult { error?: string }
 export type ManageCommand = { action: 'remove' | 'reset' | 'keep'; fileId: string };
 export interface DesktopAPI {
+  readonly platform?: 'android' | 'web';
+  readonly fullscreenActive?: boolean;
+  onBack?(callback: () => void): () => void;
+  onBackground?(callback: () => void): () => void;
+  minimize?(): Promise<void>;
   bootstrap(): Promise<{ fontSize: number; result: OpenResult; library: LibraryEntry[]; preferences: Preferences; timer: TimerSnapshot; warning?: string }>;
   openFile(): Promise<OpenResult>;
   importDropped(files: File[]): Promise<OpenResult>;

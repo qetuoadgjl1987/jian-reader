@@ -11,16 +11,19 @@ const planPath = path.join(docsDirectory, '技术方案.md');
 const product = readFileSync(productPath, 'utf8');
 const plan = readFileSync(planPath, 'utf8');
 
-test('README 发布下载地址与当前版本及打包文件名一致，并提供校验方法', () => {
+test('README 区分源码与已发布 Windows 版本，下载及校验对应实际发布', () => {
   const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+  const publishedVersion = readme.match(/Windows 已发布版本：\*\*(\d+\.\d+\.\d+)\*\*/)?.[1];
+  assert.ok(publishedVersion, '必须明确 Windows 已公开发布版本，不能把本地构建当作已发布');
+  assert.ok(readme.includes(`当前源码版本 **${manifest.version}**`));
   const installer = manifest.build.win.artifactName
-    .replace('${version}', manifest.version).replace('${ext}', 'exe');
+    .replace('${version}', publishedVersion).replace('${ext}', 'exe');
   const repository = 'https://github.com/qetuoadgjl1987/jian-reader';
   const links = [...readme.matchAll(/\[[^\]\n]+\]\(([^)\n]+)\)/g)].map((match) => match[1]);
   assert.ok(links.includes(`${repository}/releases/latest`), '必须提供最新发布入口');
-  assert.ok(links.includes(`${repository}/releases/download/v${manifest.version}/${installer}`),
-    '下载链接必须匹配当前版本和 electron-builder 的安装包名称');
+  assert.ok(links.includes(`${repository}/releases/download/v${publishedVersion}/${installer}`),
+    '下载链接必须匹配已发布版本和 electron-builder 的安装包名称');
   assert.ok(readme.includes(`Get-FileHash .\\${installer} -Algorithm SHA256`),
     '校验命令必须引用实际安装包');
   assert.ok(readme.includes('SHA256SUMS.txt'), '必须说明发布附件中的校验文件');
@@ -87,7 +90,7 @@ function assertIncrementalCoverage(planMarkdown) {
         `${id} 的已有基础、新增工作或增量验证尚未填写`);
     }
   }
-  assert.match(incremental, /当前产品设计为 1\.3.*历史 1\.1 验收记录保持原样/,
+  assert.match(incremental, /当前产品设计为 1\.4.*历史 1\.1 验收记录保持原样/,
     '当前交付必须与历史验收区分');
   const acceptance = section(planMarkdown, '## 8. 测试与验收');
   for (const [id] of expected) {
@@ -174,6 +177,30 @@ function markdownFiles(directory) {
 
 test('技术方案逐项覆盖产品验收标准，并提供验证方式及通过条件', () => {
   assertAcceptanceCoverage(product, plan);
+});
+
+test('Android 文档明确适配、存储、格式限制与原生设备验证边界', () => {
+  const mobile = section(plan, '## 13. Android 手机 / 平板支持（1.4）');
+  const mobileProduct = section(product, '## Android 手机与平板');
+  const record = readFileSync(path.join(docsDirectory, '验收记录-1.4.md'), 'utf8');
+  for (const [id, acceptance] of [['N-20', 32], ['N-21', 33], ['N-22', 34]]) {
+    assert.match(mobile, new RegExp(`^\\| ${id} \\|.*正式验收 ${acceptance}`, 'm'));
+    assert.match(section(plan, '## 8. 测试与验收'), new RegExp(`^\\| ${acceptance} \\| ${id}`, 'm'));
+  }
+  for (const text of [mobile, mobileProduct]) {
+    assert.match(text, /900/);
+    assert.match(text, /私有/);
+    assert.match(text, /Markdown \/ HTML/);
+    assert.match(text, /8 MiB/);
+    assert.match(text, /通知/);
+    assert.match(text, /延迟/);
+    assert.match(text, /定位/);
+  }
+  assert.match(mobile, /minSdk 24/);
+  assert.match(mobile, /256 KiB/);
+  assert.match(mobile, /签名密钥/);
+  assert.match(record, /未安装或运行 APK/);
+  assert.match(record, /浏览器测试仅证明/);
 });
 
 test('九项增量保留需求追踪，并映射至当前正式验收', () => {

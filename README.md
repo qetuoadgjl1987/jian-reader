@@ -1,14 +1,26 @@
 # 简读 · 本地电子书阅读器
 
-Windows 桌面阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前版本 **1.3.0**，新增文档格式、批量 / 拖拽导入、全屏专注、阅读数据迁移、TXT 编码选择和 HTML 文章。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.3 验收记录](docs/验收记录-1.3.md)。
+支持 Windows 和 Android 手机 / 平板的本地阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前源码版本 **1.4.0**，新增 Android 安装包、触摸布局及手机 / 平板自适应。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.4 验收记录](docs/验收记录-1.4.md)。
 
 ## 开始阅读
 
-从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.3.0/JianReader-1.3.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。
+Windows 已发布版本：**1.3.0**。从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.3.0/JianReader-1.3.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。1.4 当前为本地源码与 Android 产物，尚未发布 GitHub Release。
 
 发布附件中的 `SHA256SUMS.txt` 用于校验安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.3.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
 
-本地打包后，也可运行 `release/JianReader-1.3.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
+本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
+
+### Android 手机与平板
+
+本地安卓安装包：[JianReader-1.4.0-Android.apk](release/JianReader-1.4.0-Android.apk)，校验文件：[APK SHA-256](release/JianReader-1.4.0-Android.apk.sha256)。这些产物由构建生成，不提交 Git，也未上传应用商店。复制 APK 到设备后按 Android 提示允许安装。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
+
+手机通过左上角打开书库，“更多阅读工具”提供字号 / 缩放、搜索、主题、专注与数据迁移；可用宽度达到 900 CSS 像素时，平板显示书库和正文并排布局。支持触摸滚动、横竖屏和系统返回键；右上角保留书签、打开文件和计时器。
+
+使用系统文件选择器导入，成功后在应用私有存储保留副本，移走原文件仍可从书库继续阅读。移除清理应用内副本，原文件不变；卸载 / 清除应用数据会清除书库，换设备前导出 JSON 阅读数据并另存原书。JSON 可在 Windows 和 Android 之间迁移，原书需重新定位核对。Markdown / HTML 的独立图片文件未获单文件授权，不读取相邻图片并显示提示；可使用内嵌图片的 EPUB / DOCX / ODT。
+
+移动端单文件上限：Markdown / HTML 8 MiB、DOC / RTF 16 MiB、TXT / EPUB / DOCX / ODT 32 MiB、PDF 64 MiB。通知权限在设置提醒时请求；后台提醒可能因系统省电、强制停止或通知设置延迟，返回应用时补检。进程重启后阅读计时暂停，保留已保存累计值。
+
+本轮完成原生构建 / 静态检查、APK 签名校验和浏览器触摸测试；本机模拟器因旧虚拟化驱动未能启动，尚未完成 Android 真机 / 模拟器运行验证，详见验收记录。
 
 点击右上角“打开文件”或按 `Ctrl+O`，选择本地电子书（可多选，最多 100 个），也可拖入本地文件。首个成功文件展示，其余加入书库；逐项结果可展开查看，支持取消剩余任务：
 
@@ -18,7 +30,7 @@ Windows 桌面阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF�
 | EPUB | 按 spine 顺序展示正文、标题、书内位图插图、列表、基础表格和脚注链接；支持目录与字号调整。 |
 | PDF | 保留原始分页、文字、图片和版式，连续滚动，支持文字选择及页面缩放。扫描 PDF 可以直接查看图像。 |
 
-DOCX / ODT 支持基本图文与标题目录；DOC / RTF 提取正文、分段和表格文本。Markdown 保留代码空白；HTML 优先提取文章正文。文档只读重排，不还原复杂 Office 布局，无需安装 Office。Markdown / HTML 本地位图真实路径必须在文档目录内，不加载外部资源。
+DOCX / ODT 支持基本图文与标题目录；DOC / RTF 提取正文、分段和表格文本。Markdown 保留代码空白；HTML 优先提取文章正文。文档只读重排，不还原复杂 Office 布局，无需安装 Office。Windows Markdown / HTML 本地位图真实路径必须在文档目录内；Android 图片边界见上，各端均不加载外部资源。
 
 EPUB 使用受控样式，不完整复刻原 CSS，不加载外部资源及 SVG 插图；缺失图片显示提示和替代文字。加密正文与需密码 PDF 会明确提示，PDF 文档脚本、附件操作和交互表单不启用。
 
@@ -54,7 +66,7 @@ TXT 可用“TXT 编码”预览自动、UTF-8、GBK 或 GB18030，确认后按�
 
 ## 本地数据
 
-内容不上传，不依赖服务端。设置、书库、书签、进度和计时保存在 Electron `app.getPath('userData')` 下的 `state.json`（通常为 `%APPDATA%/简读/state.json`），不会写到原始电子书旁。
+内容不上传，不依赖服务端。Windows 设置、书库、书签、进度和计时保存在 Electron `app.getPath('userData')` 下的 `state.json`（通常为 `%APPDATA%/简读/state.json`），不会写到原始电子书旁。Android 在私有 IndexedDB 保存状态和原书副本，禁用系统云备份，不申请广泛存储权限。
 
 数据版本为 4，自动迁移版本 1 / 2 / 3，先保留 `state.json.v1-backup-时间戳` 、`state.json.v2-backup-时间戳` 或 `state.json.v3-backup-时间戳`。EPUB 图文模型升级时保留原锚点并尝试映射；不确定时提示核对。修改、重置、定位或移除前另存 `state.json.recovery-UUID` 恢复副本。损坏状态保留 `.corrupt-时间戳` 后使用默认值，保存失败会提示。
 
@@ -77,6 +89,17 @@ npm run pack  # 免安装目录
 
 安装包尚未配置代码签名。macOS 和 Linux 不在本次验证范围。
 
+Android 构建另外需要 JDK 21、Android SDK Platform 36 / Build Tools / platform-tools，设置 `JAVA_HOME` 和 `ANDROID_HOME`（也可在忽略的 `.android-tools/jdk`、`.android-tools/sdk` 中放置工具）：
+
+```powershell
+npm run build:android          # 类型检查、离线网页构建、Capacitor 同步
+npm run android:apk            # 正式签名 APK、原生单元测试与 Android Lint
+npm run test:android-package   # 离线资产、版本、签名、权限与 zipalign
+npm run android:qa             # 独立 local.jian.reader.qa 调试包
+```
+
+首次正式构建会在 `.android-tools/signing` 生成私有签名密钥并在后续复用，请安全备份该目录，以便后续安装升级。不要将密钥提交 Git 或随 APK 发送。已有密钥可通过 `JIAN_ANDROID_KEYSTORE`、`JIAN_ANDROID_STORE_PASSWORD`、`JIAN_ANDROID_KEY_ALIAS`、`JIAN_ANDROID_KEY_PASSWORD` 提供。Android APK 使用 Android 安装所需签名，前述未签名说明仅针对 Windows 安装包。
+
 打包脚本会复用已安装的固定版本 Electron 运行时；首次缺少运行时时，Electron 自身的安装器会先下载，再执行打包，避免构建工具重复下载同一运行时。
 
 ## 验证
@@ -88,6 +111,9 @@ npm run test:dev          # 开发服务器、React 和 IPC
 npm run test:performance  # 5 MiB / 20 MiB TXT、连续滚动、重排和深处恢复
 npm run dist
 npm run test:packaged     # TXT 与新增格式、书签和计时的打包冒烟
+npm run test:mobile       # 360 / 390 手机、1024 平板触摸上下文与真实解析 Worker
+npm run android:apk
+npm run test:android-package
 npm audit
 ```
 
@@ -106,6 +132,8 @@ npm audit
 | `src/renderer` | 阅读页面、虚拟列表、PDF 画布与文字层、侧栏、计时面板 |
 | `src/core` | 编码、多格式受控正文解析、位置计算、主进程计时与闹钟调度 |
 | `src/shared` | 通信类型、字号和 PDF 缩放配置 |
+| `src/mobile` | Capacitor API、IndexedDB 私有文件系统、浏览器解析 Worker 与触摸布局 |
+| `android` | Android 原生工程、SAF 文件插件、图标和原生边界测试 |
 | `tests` | 文档、单元、真实窗口、性能与打包验证 |
 
 窗口启用沙箱与上下文隔离，关闭 Node.js 集成并校验 IPC 来源；书库只能打开已知记录。TXT 使用文本节点，EPUB 转为受控的 React 图文元素和校验过的图片，不注入原 HTML、不访问外部资源。PDF.js 独立工作线程及字体、CMap、WASM 随应用打包，不从 CDN 加载。外部导航和新窗口均被拒绝。

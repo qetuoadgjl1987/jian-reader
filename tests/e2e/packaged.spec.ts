@@ -37,7 +37,7 @@ test('Windows 打包/安装产物：文件访问、数据目录、字号与重�
   try {
     running = await launch(data, executablePath);
     expect(await running.app.evaluate(({ app }) => app.isPackaged)).toBe(true);
-    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.3.0');
+    expect(await running.app.evaluate(({ app }) => app.getVersion())).toBe('1.4.0');
     expect(await running.app.evaluate(({ app }) => app.getPath('userData'))).toBe(data);
     await select(running.app, running.page, filename); await scroll(running.page, 15000);
     expect(await topOffset(running.page)).toBeGreaterThan(1000);

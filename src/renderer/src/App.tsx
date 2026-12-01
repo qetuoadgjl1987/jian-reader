@@ -14,6 +14,8 @@ function BookIcon({ large = false }: { large?: boolean }) {
   return <svg width={large ? 72 : 25} height={large ? 72 : 25} viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 12C18 8 10 8 5 10v28c6-2 13-2 19 2 6-4 13-4 19-2V10c-5-2-13-2-19 2Zm0 0v28" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><path d="M11 17c3-.6 5-.3 8 1m-8 6c3-.6 5-.3 8 1m10-7c3-1.3 5-1.6 8-1m-8 8c3-1.3 5-1.6 8-1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
 export function App() {
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const nativeBack = useRef<() => void>(() => {});
   const [focusMode, setFocusMode] = useState(false), [batchProgress, setBatchProgress] = useState<BatchProgress>();
   const [book, setBook] = useState<ReaderDocument | null>(null), [documentKey, setDocumentKey] = useState(0);
   const [fontSize, setFontSize] = useState<number>(FONT.initial), [loading, setLoading] = useState(true), [ready, setReady] = useState(false), [pdfBusy, setPdfBusy] = useState(false);
@@ -68,7 +70,7 @@ export function App() {
       const result = id ? await window.reader.openLibrary(id) : await window.reader.openFile();
       if (token === opening.current && !closing.current) {
         apply(result);
-        if (id && result.status === 'opened' && window.matchMedia('(max-width: 760px)').matches) void persistPreferences({ sidebarVisible: false });
+        if (id && result.status === 'opened' && window.matchMedia(window.reader.platform ? '(max-width: 899px)' : '(max-width: 760px)').matches) void persistPreferences({ sidebarVisible: false });
       }
     } catch { if (token === opening.current) setMessage('打开文件失败，请重新选择。'); }
     finally { if (token === opening.current) setLoading(false); }
@@ -86,6 +88,8 @@ export function App() {
     const offBatch = window.reader.onBatch((progress) => { setBatchProgress(progress); if (progress.library) setLibrary(progress.library); });
     const offWarning = window.reader.onWarning(setWarning);
     const offClosing = window.reader.onClosing(() => { closing.current = true; void saveRef.current().finally(() => window.reader.closeReady()); });
+    const offBackground = window.reader.onBackground?.(() => { void saveRef.current(); });
+    const offBack = window.reader.onBack?.(() => nativeBack.current());
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       extraKeys.current(event);
@@ -96,7 +100,7 @@ export function App() {
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }
     };
     window.addEventListener('keydown', keydown);
-    return () => { active = false; offBatch(); offWarning(); offClosing(); window.removeEventListener('keydown', keydown); clearTimeout(saveTimer.current); clearTimeout(toastTimer.current); };
+    return () => { active = false; offBatch(); offWarning(); offClosing(); offBackground?.(); offBack?.(); window.removeEventListener('keydown', keydown); clearTimeout(saveTimer.current); clearTimeout(toastTimer.current); };
   }, []);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)'), changed = () => setSystemDark(media.matches);
@@ -192,6 +196,7 @@ export function App() {
       const panel = document.querySelector('.settings-panel, .timer-panel');
       if (panel) { event.preventDefault(); (panel.querySelector('.panel-heading button') as HTMLButtonElement)?.click(); return; }
       if (searchOpen) { event.preventDefault(); setSearchOpen(false); return; }
+      if (mobileToolsOpen) { event.preventDefault(); setMobileToolsOpen(false); return; }
       event.preventDefault(); if (focusMode) toggleFocus(); else void window.reader.fullscreen('exit'); return;
     }
     if (event.key === 'F11') { event.preventDefault(); void window.reader.fullscreen('toggle'); return; }
@@ -207,6 +212,13 @@ export function App() {
     try { const result = await window.reader.importDropped(files); if (token === opening.current && !closing.current) apply(result); }
     catch { setWarning('拖拽导入失败，请使用打开文件入口。'); }
     finally { if (token === opening.current) setLoading(false); }
+  };
+  nativeBack.current = () => {
+    if (document.querySelector('.alarm-backdrop,.settings-panel,.timer-panel') || searchOpen || mobileToolsOpen || focusMode || window.reader.fullscreenActive) {
+      extraKeys.current(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); return;
+    }
+    if (preferences.sidebarVisible && matchMedia('(max-width:899px)').matches) { toggleSidebar(); return; }
+    void save().then(() => window.reader.minimize?.());
   };
   const pdf = book?.format === 'pdf', busy = loading || pdfBusy;
   const progress = book?.length ? Math.min(100, Math.round(anchor.offset / Math.max(1, book.length - 1) * 100)) : 0;
@@ -225,10 +237,13 @@ export function App() {
         <button className="icon-button bookmark-toolbar" aria-label="添加书签" title="添加书签 (Ctrl+D)" disabled={!book || book.empty || busy} onClick={() => void addBookmark()}><svg width="19" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M9 9h6M12 6v6" stroke="currentColor" strokeWidth="1.4" /></svg></button>
         <button className="open-button" aria-label="打开文件" disabled={!ready} onClick={() => void open()} title="打开电子书 (Ctrl+O)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2M3 7v12h16l3-9H7l-4 9" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg><span>打开文件</span></button>
         <Timer initial={timer} onError={setWarning} />
+        {window.reader.platform && <button className="icon-button mobile-tools-toggle" aria-label="更多阅读工具" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(!mobileToolsOpen)}>⋯</button>}
       </div>
     </header>
-    {focusMode && <button className="focus-exit plain-small" onClick={toggleFocus}>退出专注 · Esc</button>}
-    <div className="reading-tools"><button className="plain-small" onClick={toggleFocus}>专注阅读</button><button className="plain-small" title="F11 切换，Esc 退出" onClick={() => void window.reader.fullscreen('toggle')}>全屏</button><button className="plain-small" aria-label="返回上一阅读位置" disabled={!book || !history.current.has(book.id) || busy} onClick={goBack}>← 返回</button><button className="plain-small" disabled={!book || busy} onClick={() => { setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }}>书内搜索</button><Settings preferences={preferences} onChange={(input) => { reader.current?.capture(); void persistPreferences(input); }} />
+    {window.reader.platform && book && !focusMode && <div className="mobile-book-title">{book.title || book.name}</div>}
+    {focusMode && <button className="focus-exit plain-small" onClick={toggleFocus}>{window.reader.platform ? '退出专注' : '退出专注 · Esc'}</button>}
+    <div className={`reading-tools ${mobileToolsOpen ? 'mobile-tools-open' : ''}`}><button className="plain-small" onClick={() => { setMobileToolsOpen(false); toggleFocus(); }}>专注阅读</button><button className="plain-small" title="全屏阅读" onClick={() => void window.reader.fullscreen('toggle')}>全屏</button><button className="plain-small" aria-label="返回上一阅读位置" disabled={!book || !history.current.has(book.id) || busy} onClick={goBack}>← 返回</button><button className="plain-small" disabled={!book || busy} onClick={() => { setMobileToolsOpen(false); setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); }}>书内搜索</button><Settings preferences={preferences} onChange={(input) => { reader.current?.capture(); void persistPreferences(input); }} />
+      {window.reader.platform && <><div className="mobile-font-settings"><span>{pdf ? '页面缩放' : '阅读字号'}</span><button className="plain-small" aria-label={pdf ? '缩小页面' : '缩小字号'} onClick={() => changeSize(-FONT.step)}>A−</button><output aria-label="移动端字号或缩放">{pdf ? `${Math.round(preferences.pdfScale * 100)}%` : fontSize}</output><button className="plain-small" aria-label={pdf ? '放大页面' : '放大字号'} onClick={() => changeSize(FONT.step)}>A+</button></div><button className="plain-small mobile-tools-close" onClick={() => setMobileToolsOpen(false)}>收起阅读工具</button></>}
       <DataTools key={book?.id || 'welcome'} book={book} save={save} apply={apply} onError={setWarning} onMerge={(result) => { if (result.library) { setLibrary(result.library); const entry = result.library.find((item) => item.id === current.current.book?.id); if (entry) jump(entry.anchor, false); } if (result.preferences) { setPreferences(result.preferences); preferencesRef.current = result.preferences; } if (result.fontSize) { setFontSize(result.fontSize); current.current.fontSize = result.fontSize; } notify('阅读数据已合并'); }} />
       {pdf && <><select aria-label="PDF 适应模式" value={preferences.pdfMode} onChange={(event) => { reader.current?.capture(); void persistPreferences({ pdfMode: event.target.value as Preferences['pdfMode'] }); }}><option value="manual">手动缩放</option><option value="width">适应宽度</option><option value="page">适应整页</option></select><form onSubmit={(event) => { event.preventDefault(); const page = Number(pageInput); if (Number.isInteger(page) && page >= 1 && page <= book.length) { jump({ offset: page - 1, top: 0 }); setPageInput(''); } else setMessage(`请输入 1–${book.length} 的页码。`); }}><input type="number" aria-label="跳转页码" min="1" max={book.length} value={pageInput} placeholder={String(anchor.offset + 1)} onChange={(event) => setPageInput(event.target.value)} /><span>/ {book.length}</span><button className="plain-small" disabled={busy}>跳页</button></form></>}
     </div>

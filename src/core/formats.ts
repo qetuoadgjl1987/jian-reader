@@ -36,7 +36,7 @@ export async function readDocx(bytes: Buffer): Promise<RichContent> {
     const document = xml(await archive.read('word/document.xml'));
     if (document.documentElement?.namespaceURI !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main' || document.documentElement.localName !== 'document') throw new Error('DOCX 正文结构无效。');
     const images = new Map<string, string>(); let imageBytes = 0;
-    const converted = await mammoth.convertToHtml({ buffer: bytes }, {
+    const converted = await mammoth.convertToHtml({ buffer: bytes, arrayBuffer: Uint8Array.from(bytes).buffer }, {
       externalFileAccess: false, includeEmbeddedStyleMap: false,
       convertImage: mammoth.images.imgElement(async (image) => {
         const key = `reader-image:${images.size}`;

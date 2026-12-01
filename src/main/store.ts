@@ -21,7 +21,7 @@ export function validateState(value: unknown): ReaderState {
   if (!raw || ![1, 2, 3, 4].includes(raw.schemaVersion) || !validFont(raw.fontSize) || !raw.files || typeof raw.files !== 'object' || Array.isArray(raw.files)) throw new Error('Invalid state');
   const legacy = Number(raw.schemaVersion) === 1, result = defaults(); result.fontSize = raw.fontSize;
   for (const [id, item] of Object.entries(raw.files)) {
-    if (!item || typeof item.path !== 'string' || !path.isAbsolute(item.path) || !/^[a-f0-9]{64}$/.test(id) || (Number(raw.schemaVersion) < 3 && id !== fileId(item.path)) || item.id !== id ||
+    if (!item || typeof item.path !== 'string' || !(path.isAbsolute(item.path) || /^[a-z]:[\\/]/i.test(item.path)) || !/^[a-f0-9]{64}$/.test(id) || (Number(raw.schemaVersion) < 3 && id !== fileId(item.path)) || item.id !== id ||
       !Number.isSafeInteger(item.size) || item.size < 0 || !validTime(item.mtimeMs) ||
       !Number.isSafeInteger(item.length) || item.length < 0 || !validTime(item.readAt) || !validAnchor(item.anchor)) throw new Error('Invalid file record');
     const format = legacy ? 'txt' : item.format;
@@ -33,6 +33,7 @@ export function validateState(value: unknown): ReaderState {
     }
     if (item.txtEncoding !== undefined && (format !== 'txt' || !TXT_ENCODINGS.includes(item.txtEncoding))) throw new Error('Invalid encoding');
     if (item.needsVerification !== undefined && typeof item.needsVerification !== 'boolean') throw new Error('Invalid verification flag');
+    if (item.mobileContent !== undefined && !/^[a-f0-9]{64}$/.test(item.mobileContent)) throw new Error('Invalid private content reference');
     if (item.fingerprint !== undefined && !/^[a-f0-9]{64}$/.test(item.fingerprint)) throw new Error('Invalid fingerprint');
     if (item.contentVersion !== undefined && ![1, 2].includes(item.contentVersion)) throw new Error('Invalid content model');
     if (item.recovery && (!validAnchor(item.recovery.anchor) || !Number.isSafeInteger(item.recovery.length) || item.recovery.length < 0 || !Array.isArray(item.recovery.bookmarks))) throw new Error('Invalid recovery');
