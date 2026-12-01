@@ -11,6 +11,21 @@ const planPath = path.join(docsDirectory, '技术方案.md');
 const product = readFileSync(productPath, 'utf8');
 const plan = readFileSync(planPath, 'utf8');
 
+test('README 发布下载地址与当前版本及打包文件名一致，并提供校验方法', () => {
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+  const installer = manifest.build.win.artifactName
+    .replace('${version}', manifest.version).replace('${ext}', 'exe');
+  const repository = 'https://github.com/qetuoadgjl1987/jian-reader';
+  const links = [...readme.matchAll(/\[[^\]\n]+\]\(([^)\n]+)\)/g)].map((match) => match[1]);
+  assert.ok(links.includes(`${repository}/releases/latest`), '必须提供最新发布入口');
+  assert.ok(links.includes(`${repository}/releases/download/v${manifest.version}/${installer}`),
+    '下载链接必须匹配当前版本和 electron-builder 的安装包名称');
+  assert.ok(readme.includes(`Get-FileHash .\\${installer} -Algorithm SHA256`),
+    '校验命令必须引用实际安装包');
+  assert.ok(readme.includes('SHA256SUMS.txt'), '必须说明发布附件中的校验文件');
+});
+
 function section(markdown, heading) {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((line) => line === heading);

@@ -4,7 +4,11 @@ Windows 桌面阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF�
 
 ## 开始阅读
 
-运行 `release/JianReader-1.3.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
+从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.3.0/JianReader-1.3.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。
+
+发布附件中的 `SHA256SUMS.txt` 用于校验安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.3.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
+
+本地打包后，也可运行 `release/JianReader-1.3.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
 点击右上角“打开文件”或按 `Ctrl+O`，选择本地电子书（可多选，最多 100 个），也可拖入本地文件。首个成功文件展示，其余加入书库；逐项结果可展开查看，支持取消剩余任务：
 
