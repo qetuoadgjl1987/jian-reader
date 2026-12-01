@@ -16,6 +16,7 @@ test('README 区分源码与已发布 Windows 版本，下载及校验对应实�
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
   const publishedVersion = readme.match(/Windows 已发布版本：\*\*(\d+\.\d+\.\d+)\*\*/)?.[1];
   assert.ok(publishedVersion, '必须明确 Windows 已公开发布版本，不能把本地构建当作已发布');
+  assert.equal(publishedVersion, manifest.version, '本次发布的 Windows 版本必须与源码一致');
   assert.ok(readme.includes(`当前源码版本 **${manifest.version}**`));
   const installer = manifest.build.win.artifactName
     .replace('${version}', publishedVersion).replace('${ext}', 'exe');
@@ -27,6 +28,23 @@ test('README 区分源码与已发布 Windows 版本，下载及校验对应实�
   assert.ok(readme.includes(`Get-FileHash .\\${installer} -Algorithm SHA256`),
     '校验命令必须引用实际安装包');
   assert.ok(readme.includes('SHA256SUMS.txt'), '必须说明发布附件中的校验文件');
+});
+
+test('Android 发布链接、校验命令和原生版本与当前源码一致', () => {
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+  const gradle = readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');
+  const apk = `JianReader-${manifest.version}-Android.apk`;
+  const release = `https://github.com/qetuoadgjl1987/jian-reader/releases/download/v${manifest.version}`;
+  const links = [...readme.matchAll(/\[[^\]\n]+\]\(([^)\n]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(links.filter((link) => link.endsWith('.apk')), [`${release}/${apk}`],
+    'APK 下载入口必须是当前版本的正式发布附件，不能指向忽略目录或 QA 包');
+  assert.ok(links.includes(`${release}/${apk}.sha256`), '必须提供同版本 APK 校验附件');
+  assert.ok(readme.includes(`Get-FileHash .\\${apk} -Algorithm SHA256`));
+  assert.equal(gradle.match(/versionName "([^"]+)"/)?.[1], manifest.version,
+    'Android 安装版本必须与发布版本一致');
+  assert.match(readme, /尚未完成 Android 真机 \/ 模拟器运行验证/,
+    '下载说明必须保留尚未完成的原生设备验证边界');
 });
 
 function section(markdown, heading) {

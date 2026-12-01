@@ -4,15 +4,17 @@
 
 ## 开始阅读
 
-Windows 已发布版本：**1.3.0**。从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.3.0/JianReader-1.3.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。1.4 当前为本地源码与 Android 产物，尚未发布 GitHub Release。
+Windows 已发布版本：**1.4.0**。从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。
 
-发布附件中的 `SHA256SUMS.txt` 用于校验安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.3.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
+发布附件中的 `SHA256SUMS.txt` 用于校验 Windows 和 Android 安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.4.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
 
 本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.0-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
 ### Android 手机与平板
 
-本地安卓安装包：[JianReader-1.4.0-Android.apk](release/JianReader-1.4.0-Android.apk)，校验文件：[APK SHA-256](release/JianReader-1.4.0-Android.apk.sha256)。这些产物由构建生成，不提交 Git，也未上传应用商店。复制 APK 到设备后按 Android 提示允许安装。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
+从 GitHub Release [下载 Android APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk)，校验文件：[APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk.sha256)。安装包已使用正式构建密钥签名，作为发布附件提供，不提交 Git，也未上传应用商店。复制 APK 到设备后按 Android 提示允许安装。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
+
+下载后可运行 `Get-FileHash .\JianReader-1.4.0-Android.apk -Algorithm SHA256`，与校验文件比对。
 
 手机通过左上角打开书库，“更多阅读工具”提供字号 / 缩放、搜索、主题、专注与数据迁移；可用宽度达到 900 CSS 像素时，平板显示书库和正文并排布局。支持触摸滚动、横竖屏和系统返回键；右上角保留书签、打开文件和计时器。
 
