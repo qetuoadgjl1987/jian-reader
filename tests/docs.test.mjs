@@ -45,6 +45,8 @@ test('Android 下载与校验对应发布版本，本地 APK 对应原生与源�
   assert.deepEqual(links.filter((link) => link.endsWith('.apk')), [`${release}/${apk}`],
     'APK 下载入口必须是当前版本的正式发布附件，不能指向忽略目录或 QA 包');
   assert.ok(links.includes(`${release}/${apk}.sha256`), '必须提供同版本 APK 校验附件');
+  assert.ok(links.includes(`${release}/SHA256SUMS.txt`), '校验清单必须包含当前 Android 发布版本');
+  assert.match(readme, /锁形按钮.*禁用双指缩放.*锁定时仍可用加减按钮/);
   assert.ok(readme.includes(`Get-FileHash .\\${apk} -Algorithm SHA256`));
   assert.equal(gradle.match(/versionName "([^"]+)"/)?.[1], manifest.version,
     'Android 安装版本必须与源码版本一致');
