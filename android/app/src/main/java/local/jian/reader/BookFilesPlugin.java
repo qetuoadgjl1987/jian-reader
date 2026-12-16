@@ -79,8 +79,9 @@ public class BookFilesPlugin extends Plugin {
         synchronized (sources) {
             Source source = sources.get(call.getString("token", ""));
             if (source == null) { call.reject("文件授权已失效，请重新选择。"); return; }
-            Long offset = call.getLong("offset", -1L);
-            int length = call.getInt("length", 262144);
+            // Capacitor getLong ignores the Integer values Android JSON uses for small offsets.
+            Object offset = call.getData().opt("offset");
+            int length = call.getInt("length", -1);
             if (!BookFilePolicy.readAllowed(source.offset, offset, length)) { call.reject("无效的分段读取请求。"); return; }
             try {
                 if (source.stream == null) source.stream = getContext().getContentResolver().openInputStream(source.uri);

@@ -1,6 +1,6 @@
 {
   "name": "jian-txt-reader",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "简读：本地多格式阅读器，支持图文、书签、专注阅读与数据迁移。",
   "main": "out/main/index.js",
