@@ -8,6 +8,8 @@ import type { ReaderHandle } from './Reader';
 import { fitPdfScale } from '../../core/navigation';
 import { searchText, type SearchMatch } from '../../core/search';
 import { textRange } from './domPosition';
+import { PDF_ZOOM } from '../../shared/types';
+import { useDocumentPinch, type Point } from './useDocumentPinch';
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -60,10 +62,11 @@ function PdfPage({ pdf, index, width, ratio, matches, onRatio, onRendered, onErr
 }
 
 interface Props {
+  onZoom(scale: number): void;
   document: ReaderDocument; scale: number; mode: Preferences['pdfMode']; matches: SearchMatch[]; onPosition(anchor: Anchor): void;
   onReady(pages: number): void; onOutline(toc: TocEntry[]): void; onLoaded(): void; onError(message: string): void;
 }
-export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader({ document: book, scale, mode, matches, onPosition, onReady, onOutline, onLoaded, onError }, ref) {
+export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader({ document: book, scale, mode, matches, onPosition, onReady, onOutline, onLoaded, onError, onZoom }, ref) {
   const viewport = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null), [error, setError] = useState('');
   const [availableWidth, setAvailableWidth] = useState(760);
@@ -74,7 +77,25 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader({ do
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const callbacks = useRef({ onPosition, onReady, onLoaded, onError, onOutline }); callbacks.current = { onPosition, onReady, onLoaded, onError, onOutline };
   const loaded = useRef(false);
-  const pageWidth = availableWidth * fitPdfScale(mode, availableWidth, availableHeight, activeRatio, scale);
+  const effectiveScale = fitPdfScale(mode, availableWidth, availableHeight, activeRatio, scale);
+  const pageWidth = availableWidth * effectiveScale;
+  const pinchFocus = useRef<{ page: number; x: number; y: number; destination: Point } | null>(null);
+  useDocumentPinch(viewport, {
+    ...PDF_ZOOM, value: effectiveScale, step: 0.01,
+    commit(next, center, destination) {
+      const element = viewport.current;
+      if (!element || !pdf) return;
+      const pages = [...element.querySelectorAll<HTMLElement>('[data-pdf-page]')];
+      const page = pages.find(node => node.getBoundingClientRect().bottom >= center.y) ?? pages.at(-1);
+      if (!page) return;
+      const rect = page.getBoundingClientRect();
+      pinchFocus.current = {
+        page: Number(page.dataset.pdfPage), x: (center.x - rect.left) / rect.width,
+        y: (center.y - rect.top) / rect.height, destination
+      };
+      onZoom(next);
+    }
+  });
   const pendingMatch = useRef<SearchMatch | null>(null);
   const virtualizer = useVirtualizer({
     count: pdf?.numPages || 0, getScrollElement: () => viewport.current,
@@ -128,19 +149,24 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader({ do
     }
     return anchor.current;
   }, [pdf]);
-  const restore = useCallback((target: Anchor) => {
+  const restore = useCallback((target: Anchor, focus?: typeof pinchFocus.current) => {
     if (!pdf) { anchor.current = target; return; }
     target = clampPosition(target, pdf.numPages, 'pdf'); anchor.current = target;
     const token = ++generation.current; restoring.current = true;
-    virtualizer.scrollToIndex(target.offset, { align: 'start' });
+    if (!focus) virtualizer.scrollToIndex(target.offset, { align: 'start' });
     let attempts = 0, stable = 0;
     const correct = () => {
       if (token !== generation.current || !viewport.current) return;
       const page = viewport.current.querySelector<HTMLElement>(`[data-pdf-page="${target.offset}"]`);
       if (page) {
         virtualizer.cancelScroll(); const rect = page.getBoundingClientRect();
-        const delta = rect.top + rect.height * target.top - viewport.current.getBoundingClientRect().top;
-        if (Math.abs(delta) > 1) { viewport.current.scrollTop += delta; stable = 0; } else stable++;
+        const element = viewport.current;
+        const delta = focus ? rect.top + rect.height * focus.y - focus.destination.y
+          : rect.top + rect.height * target.top - element.getBoundingClientRect().top;
+        const previous = element.scrollTop;
+        if (focus) element.scrollLeft += rect.left + rect.width * focus.x - focus.destination.x;
+        if (Math.abs(delta) > 1) element.scrollTop += delta;
+        if (element.scrollTop !== previous) stable = 0; else stable++;
       } else virtualizer.scrollToIndex(target.offset, { align: 'start' });
       if (++attempts < 30 && stable < 5) frame.current = requestAnimationFrame(correct);
       else {
@@ -167,7 +193,13 @@ export const PdfReader = forwardRef<ReaderHandle, Props>(function PdfReader({ do
     return cancelled() ? [] : results;
   };
   useImperativeHandle(ref, () => ({ capture, restore, search, reveal: (match) => { pendingMatch.current = match; restore({ offset: match.page || 0, top: 0 }); } }), [capture, restore, pdf]);
-  useLayoutEffect(() => { if (pdf) { virtualizer.measure(); restore(anchor.current); } }, [pdf, pageWidth]);
+  useLayoutEffect(() => {
+    if (!pdf) return;
+    const focus = pinchFocus.current;
+    pinchFocus.current = null;
+    virtualizer.measure();
+    restore(focus ? { offset: focus.page, top: focus.y } : anchor.current, focus);
+  }, [pdf, pageWidth]);
   useLayoutEffect(() => {
     const element = viewport.current!;
     const resize = new ResizeObserver(() => { setAvailableWidth(Math.max(240, element.clientWidth - 48)); setAvailableHeight(element.clientHeight); });

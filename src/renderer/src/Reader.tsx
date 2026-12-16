@@ -4,11 +4,14 @@ import type { Anchor, ReaderDocument, Preferences, TextBlock } from '../../share
 import { blockAt, clampAnchor } from '../../core/position';
 import type { SearchMatch } from '../../core/search';
 import { textRange } from './domPosition';
+import { FONT } from '../../shared/types';
+import { useDocumentPinch } from './useDocumentPinch';
 
 export interface ReaderHandle { capture(): Anchor; restore(anchor: Anchor): void; search?(query: string, cancelled: () => boolean): Promise<SearchMatch[]>; reveal?(match: SearchMatch): void }
-interface Props { document: ReaderDocument; fontSize: number; preferences: Preferences; matches: SearchMatch[]; onLink(target: Anchor): void; onPosition(anchor: Anchor): void }
-export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document: book, fontSize, preferences, matches, onLink, onPosition }, ref) {
+interface Props { document: ReaderDocument; fontSize: number; preferences: Preferences; matches: SearchMatch[]; onLink(target: Anchor): void; onPosition(anchor: Anchor): void; onSizeChange(delta: number): void }
+export const Reader = forwardRef<ReaderHandle, Props>(function Reader({ document: book, fontSize, preferences, matches, onLink, onPosition, onSizeChange }, ref) {
   const viewport = useRef<HTMLDivElement>(null);
+  useDocumentPinch(viewport, { ...FONT, value: fontSize, commit: size => onSizeChange(size - fontSize) });
   const anchor = useRef<Anchor>(book.anchor);
   const restoring = useRef(true);
   const generation = useRef(0);

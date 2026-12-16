@@ -2,7 +2,9 @@ html, body, #root { height:100%;height:100dvh;overflow:hidden;overscroll-behavio
 body { -webkit-tap-highlight-color:transparent; }
 .app-shell { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 button,select,summary,a { touch-action:manipulation; }
-.reader-viewport { -webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom; }
+.app-shell { touch-action:pan-x pan-y; }
+.reader-viewport { -webkit-overflow-scrolling:touch;touch-action:pan-y; }
+.pdf-viewport { touch-action:pan-x pan-y; }
 button,.icon-button,.font-control button,.bookmark-delete,.search-bar button { min-height:44px; }
 .mobile-tools-toggle { display:inline-flex;align-items:center;justify-content:center;min-width:44px;font-size:20px; }
 .mobile-tools-close { display:none; }

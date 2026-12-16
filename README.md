@@ -1,6 +1,6 @@
 # 简读 · 本地电子书阅读器
 
-支持 Windows 和 Android 手机 / 平板的本地阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前源码版本 **1.4.2**，修复 Android 选择文件后提示“无效的分段读取请求”的问题，并将移动端 PDF 上限提高到 256 MiB。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.4 验收记录](docs/验收记录-1.4.md)。
+支持 Windows 和 Android 手机 / 平板的本地阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前源码版本 **1.4.3**，支持在 Android 阅读区双指缩放文档，书库和工具栏保持原大小。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.4 验收记录](docs/验收记录-1.4.md)。
 
 ## 开始阅读
 
@@ -8,15 +8,15 @@ Windows 已发布版本：**1.4.2**。从 [GitHub Releases](https://github.com/q
 
 [SHA256SUMS.txt](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/SHA256SUMS.txt) 包含 Windows 和 Android 安装包的校验值。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.4.2-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
 
-本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.2-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
+本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.3-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
 ### Android 手机与平板
 
 Android 已发布版本：**1.4.2**。[下载 Android APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk) 后按系统提示安装。已安装 1.4.0 或 1.4.1 同签名版本的用户可直接覆盖升级，保留书库和阅读进度。支持 Android 7.0 及以上，需 Android System WebView（Chromium 109 或以上）。
 
-下载后可运行 `Get-FileHash .\JianReader-1.4.2-Android.apk -Algorithm SHA256`，与 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk.sha256) 比对。本地执行 `npm run android:apk` 后，安装包位于 `release/JianReader-1.4.2-Android.apk`。
+下载后可运行 `Get-FileHash .\JianReader-1.4.2-Android.apk -Algorithm SHA256`，与 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk.sha256) 比对。本地执行 `npm run android:apk` 后，安装包位于 `release/JianReader-1.4.3-Android.apk`。
 
-手机通过左上角打开书库，“更多阅读工具”提供字号 / 缩放、搜索、主题、专注与数据迁移；可用宽度达到 900 CSS 像素时，平板显示书库和正文并排布局。支持触摸滚动、横竖屏和系统返回键；右上角保留书签、打开文件和计时器。
+手机通过左上角打开书库，“更多阅读工具”提供字号 / 缩放、搜索、主题、专注与数据迁移；可用宽度达到 900 CSS 像素时，平板显示书库和正文并排布局。在阅读区双指开合可围绕指尖中点缩放 PDF，放大后可单指左右拖动。阅读 TXT、EPUB 等流式文档时，双指开合会调整字号并重新排版。支持触摸滚动、横竖屏和系统返回键；右上角保留书签、打开文件和计时器。
 
 使用系统文件选择器导入，成功后在应用私有存储保留副本，移走原文件仍可从书库继续阅读。移除清理应用内副本，原文件不变；卸载 / 清除应用数据会清除书库，换设备前导出 JSON 阅读数据并另存原书。JSON 可在 Windows 和 Android 之间迁移，原书需重新定位核对。Markdown / HTML 的独立图片文件未获单文件授权，不读取相邻图片并显示提示；可使用内嵌图片的 EPUB / DOCX / ODT。
 
@@ -36,7 +36,7 @@ DOCX / ODT 支持基本图文与标题目录；DOC / RTF 提取正文、分段�
 
 EPUB 使用受控样式，不完整复刻原 CSS，不加载外部资源及 SVG 插图；缺失图片显示提示和替代文字。加密正文与需密码 PDF 会明确提示，PDF 文档脚本、附件操作和交互表单不启用。
 
-TXT / EPUB 字号范围 14–32，步长 2，默认 20；PDF 缩放为 50%–200%，步长 10%。更改字号、缩放或窗口宽度后，尽量保持原来的阅读内容。
+TXT / EPUB 字号范围 14–32，步长 2，默认 20；PDF 手动缩放为 50%–200%，按钮每次调整 10 个百分点，双指缩放精确到 1 个百分点。更改字号、缩放或窗口宽度后，尽量保持原来的阅读内容。
 
 “排版与主题”可选择明亮 / 深色 / 跟随系统，以及 TXT / EPUB 字体、行距和宽度。PDF 可选择适应宽度或整页，输入页码跳转；手动缩放时切回手动模式。这些设置会跨启动保存。
 

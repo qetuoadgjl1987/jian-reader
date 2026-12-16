@@ -131,7 +131,7 @@ export function App() {
   const changeSize = (delta: number) => {
     const nextAnchor = reader.current?.capture() || current.current.anchor;
     if (current.current.book?.format === 'pdf') {
-      const scale = Math.max(PDF_ZOOM.min, Math.min(PDF_ZOOM.max, Math.round((preferencesRef.current.pdfScale + delta / FONT.step * PDF_ZOOM.step) * 10) / 10));
+      const scale = Math.max(PDF_ZOOM.min, Math.min(PDF_ZOOM.max, Math.round((preferencesRef.current.pdfScale + delta / FONT.step * PDF_ZOOM.step) * 100) / 100));
       void persistPreferences({ pdfScale: scale, pdfMode: 'manual' }); return;
     }
     const size = Math.max(FONT.min, Math.min(FONT.max, current.current.fontSize + delta));
@@ -256,7 +256,7 @@ export function App() {
     <div className="workspace">
       {preferences.sidebarVisible && !focusMode && <><button className="sidebar-scrim" aria-label="收起阅读菜单" onClick={toggleSidebar} /><Sidebar library={library} book={book} tab={tab} onTab={setTab} loading={busy || managing} chaptersEnabled={preferences.txtChapters} onRemove={(id) => setConfirmation({ action: 'remove', fileId: id })} onRelocate={(id) => void relocate(id)} onOpen={(id) => void open(id)} onJump={jump} onAddBookmark={() => void addBookmark()} onRemoveBookmark={(id) => void removeBookmark(id)} /></>}
       <main className="main-content" aria-busy={busy}>
-        {book && !book.empty ? pdf ? <Suspense fallback={<div className="pdf-opening">正在准备 PDF…</div>}><PdfReader key={`${book.id}:${documentKey}`} ref={reader} document={book} scale={preferences.pdfScale} mode={preferences.pdfMode} matches={matches} onOutline={(toc) => setBook((current) => current && ({ ...current, toc }))} onPosition={position} onReady={pdfReady} onLoaded={() => setPdfBusy(false)} onError={(text) => { setPdfBusy(false); setMessage(text); }} /></Suspense> : <Reader key={`${book.id}:${documentKey}`} ref={reader} document={book} fontSize={fontSize} preferences={preferences} matches={matches} onLink={jump} onPosition={position} /> : <div className="welcome">
+        {book && !book.empty ? pdf ? <Suspense fallback={<div className="pdf-opening">正在准备 PDF…</div>}><PdfReader key={`${book.id}:${documentKey}`} ref={reader} document={book} scale={preferences.pdfScale} mode={preferences.pdfMode} onZoom={pdfScale => void persistPreferences({ pdfScale, pdfMode: 'manual' })} matches={matches} onOutline={(toc) => setBook((current) => current && ({ ...current, toc }))} onPosition={position} onReady={pdfReady} onLoaded={() => setPdfBusy(false)} onError={(text) => { setPdfBusy(false); setMessage(text); }} /></Suspense> : <Reader key={`${book.id}:${documentKey}`} ref={reader} document={book} fontSize={fontSize} onSizeChange={changeSize} preferences={preferences} matches={matches} onLink={jump} onPosition={position} /> : <div className="welcome">
           <div className="welcome-art"><div className="art-orbit" /><BookIcon large /><span className="art-dot" /></div><div className="eyebrow">把时间留给阅读</div>
           <h1>{book?.empty ? '这一页，还是空白' : '好故事，从这里翻开'}</h1><p>{book?.empty ? '这个文件没有可阅读的内容。换一份文字，继续阅读。' : '打开一本本地电子书，让文字慢慢铺开。'}<br />{!book?.empty && '下次回来，依然是你读到的那一页。'}</p>
           <button className="primary-button" disabled={!ready} onClick={() => void open()}>打开电子书 <span aria-hidden="true">↗</span></button><div className="welcome-hint">{FORMAT_LABEL}<span> / </span> 仅在本地读取</div>

@@ -16,6 +16,77 @@ async function open(page: Page, filename: string | string[]) {
 }
 async function tools(page: Page) { const toggle = page.getByRole('button', { name: '更多阅读工具' }); if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click(); }
 async function assertNoOverflow(page: Page) { expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); }
+async function pinch(page: Page, x: number, y: number, from: number, to: number, cancel = false) {
+  const client = await page.context().newCDPSession(page);
+  const points = (radius: number) => [{ x: x - radius, y, id: 1 }, { x: x + radius, y, id: 2 }];
+  try {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) });
+    for (let i = 1; i <= 6; i++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + (to - from) * i / 6) });
+    }
+    await client.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
+  } finally { await client.detach(); }
+}
+async function layout(page: Page) {
+  return page.evaluate(() => ({
+    scale: window.visualViewport!.scale,
+    bounds: [...document.querySelectorAll('.toolbar,.sidebar,.reader-viewport')].map(node => node.getBoundingClientRect().toJSON())
+  }));
+}
+
+test('双指只缩放 PDF，保持指尖位置和界面大小，放大后可以单指平移', async ({ page }) => {
+  const file = path.join(directory, '缩放.pdf');
+  await fs.writeFile(file, makePdf());
+  await open(page, file);
+  const sheet = page.locator('[data-pdf-page="0"]');
+  await expect(sheet.locator('.textLayer')).toContainText('你好');
+  const before = await layout(page);
+  expect(before.scale).toBe(1);
+  const original = (await sheet.boundingBox())!;
+  const x = original.x + original.width * 0.65, y = original.y + original.height * 0.33;
+  await pinch(page, x, y, 48, 84);
+  await expect.poll(async () => (await sheet.boundingBox())!.width / original.width).toBeCloseTo(1.75, 2);
+  await expect.poll(async () => {
+    const rect = (await sheet.boundingBox())!;
+    return Math.hypot(rect.x + rect.width * 0.65 - x, rect.y + rect.height * 0.33 - y);
+  }).toBeLessThan(3);
+  expect(await layout(page)).toEqual(before);
+  const left = () => page.locator('.pdf-viewport').evaluate(node => node.scrollLeft);
+  const start = await left();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 8; i++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 10 * i, y }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await client.detach();
+  await expect.poll(left).toBeGreaterThan(start + 15);
+  await pinch(page, x, y, 84, 48);
+  await expect.poll(async () => (await sheet.boundingBox())!.width).toBeCloseTo(original.width, 0);
+  expect(await layout(page)).toEqual(before);
+  await assertNoOverflow(page);
+});
+
+test('双指只调整正文字号并保存，工具栏手势和取消操作不影响阅读', async ({ page }) => {
+  const file = path.join(directory, '字号.txt');
+  await fs.writeFile(file, novel());
+  await open(page, file);
+  const article = page.locator('.reader-page');
+  await expect(article).toHaveCSS('font-size', '20px');
+  const before = await layout(page);
+  const rect = (await page.locator('.reader-viewport').boundingBox())!;
+  const x = rect.x + rect.width / 2, y = rect.y + 180;
+  await pinch(page, x, y, 50, 75, true);
+  await expect(article).toHaveCSS('transform', 'none');
+  await pinch(page, 150, 25, 50, 75);
+  await expect(article).toHaveCSS('font-size', '20px');
+  expect(await layout(page)).toEqual(before);
+  await pinch(page, x, y, 50, 75);
+  await expect(article).toHaveCSS('font-size', '30px');
+  expect(await layout(page)).toEqual(before);
+  await page.reload();
+  await expect(article).toHaveCSS('font-size', '30px');
+  await assertNoOverflow(page);
+});
+
 async function storedSidebar(page: Page) {
   return page.evaluate(() => new Promise<boolean | undefined>((resolve, reject) => {
     const request = indexedDB.open('jian-reader-local', 1);
