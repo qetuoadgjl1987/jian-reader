@@ -4,17 +4,17 @@
 
 ## 开始阅读
 
-Windows 已发布版本：**1.4.0**。从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。
+Windows 已发布版本：**1.4.2**。从 [GitHub Releases](https://github.com/qetuoadgjl1987/jian-reader/releases/latest) 查看发布说明，或直接[下载 Windows x64 安装包](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Setup.exe)，运行后按向导安装，无需安装 Node.js 或 Office。
 
-发布附件中的 `SHA256SUMS.txt` 用于校验 Windows 和 Android 安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.4.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
+[SHA256SUMS.txt](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/SHA256SUMS.txt) 包含 Windows 和 Android 安装包的校验值。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.4.2-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
 
 本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.2-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
 ### Android 手机与平板
 
-Android 已发布版本：**1.4.0**。该版在部分设备上选择文件后会提示“无效的分段读取请求”。本地修复版为 `release/JianReader-1.4.2-Android.apk`，用原签名密钥构建后可直接覆盖安装，无需卸载或清空书库。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
+Android 已发布版本：**1.4.2**。[下载 Android APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk) 后按系统提示安装。已安装 1.4.0 或 1.4.1 同签名版本的用户可直接覆盖升级，保留书库和阅读进度。支持 Android 7.0 及以上，需 Android System WebView（Chromium 109 或以上）。
 
-历史附件为 [Android 1.4.0 APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk) 和 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk.sha256)。下载后可运行 `Get-FileHash .\JianReader-1.4.0-Android.apk -Algorithm SHA256`，与校验文件比对。
+下载后可运行 `Get-FileHash .\JianReader-1.4.2-Android.apk -Algorithm SHA256`，与 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk.sha256) 比对。本地执行 `npm run android:apk` 后，安装包位于 `release/JianReader-1.4.2-Android.apk`。
 
 手机通过左上角打开书库，“更多阅读工具”提供字号 / 缩放、搜索、主题、专注与数据迁移；可用宽度达到 900 CSS 像素时，平板显示书库和正文并排布局。支持触摸滚动、横竖屏和系统返回键；右上角保留书签、打开文件和计时器。
 

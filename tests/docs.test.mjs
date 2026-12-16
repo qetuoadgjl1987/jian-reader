@@ -28,7 +28,8 @@ test('README 区分源码与已发布 Windows 版本，下载及校验对应实�
     '下载链接必须匹配已发布版本和 electron-builder 的安装包名称');
   assert.ok(readme.includes(`Get-FileHash .\\${installer} -Algorithm SHA256`),
     '校验命令必须引用实际安装包');
-  assert.ok(readme.includes('SHA256SUMS.txt'), '必须说明发布附件中的校验文件');
+  assert.ok(links.includes(`${repository}/releases/download/v${publishedVersion}/SHA256SUMS.txt`),
+    '安装包和校验清单必须来自同一版 Release');
 });
 
 test('Android 下载与校验对应发布版本，本地 APK 对应原生与源码版本', () => {
