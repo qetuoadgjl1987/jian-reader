@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
+
+export const PinchLocked = createContext(false);
 
 export interface Point { x: number; y: number }
 interface Zoom {
@@ -20,11 +22,12 @@ function fingers(touches: TouchList) {
 // Preview only the document while the fingers move. Reflow text or redraw
 // PDF canvases once at the end, without disturbing single-finger scrolling.
 export function useDocumentPinch(viewport: RefObject<HTMLDivElement | null>, zoom: Zoom) {
+  const locked = useContext(PinchLocked);
   const latest = useRef(zoom);
   latest.current = zoom;
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element || !window.reader.platform) return;
+    if (!element || !window.reader.platform || locked) return;
     let gesture: { content: HTMLElement; initial: ReturnType<typeof fingers>; value: number; destination: Point; start: number } | undefined;
     function cancel() {
       if (!gesture) return;
@@ -80,5 +83,5 @@ export function useDocumentPinch(viewport: RefObject<HTMLDivElement | null>, zoo
       window.removeEventListener('blur', cancel);
       window.removeEventListener('resize', cancel);
     };
-  }, [viewport]);
+  }, [viewport, locked]);
 }

@@ -12,6 +12,8 @@ Windows 已发布版本：**1.4.2**。从 [GitHub Releases](https://github.com/q
 
 ### Android 手机与平板
 
+点顶部书签左侧的锁形按钮可禁用双指缩放，再点一次恢复。锁定时仍可用加减按钮调节页面或字号，也能单指滚动或拖动。锁定状态保存在本机，换书和重启后仍然有效。
+
 Android 已发布版本：**1.4.2**。[下载 Android APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk) 后按系统提示安装。已安装 1.4.0 或 1.4.1 同签名版本的用户可直接覆盖升级，保留书库和阅读进度。支持 Android 7.0 及以上，需 Android System WebView（Chromium 109 或以上）。
 
 下载后可运行 `Get-FileHash .\JianReader-1.4.2-Android.apk -Algorithm SHA256`，与 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.2/JianReader-1.4.2-Android.apk.sha256) 比对。本地执行 `npm run android:apk` 后，安装包位于 `release/JianReader-1.4.3-Android.apk`。

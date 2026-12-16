@@ -30,7 +30,7 @@ async function pinch(page: Page, x: number, y: number, from: number, to: number,
 async function layout(page: Page) {
   return page.evaluate(() => ({
     scale: window.visualViewport!.scale,
-    bounds: [...document.querySelectorAll('.toolbar,.sidebar,.reader-viewport')].map(node => node.getBoundingClientRect().toJSON())
+    bounds: [...document.querySelectorAll('.toolbar,.pinch-lock,.sidebar,.reader-viewport')].map(node => node.getBoundingClientRect().toJSON())
   }));
 }
 
@@ -62,6 +62,52 @@ test('双指只缩放 PDF，保持指尖位置和界面大小，放大后可以�
   await pinch(page, x, y, 84, 48);
   await expect.poll(async () => (await sheet.boundingBox())!.width).toBeCloseTo(original.width, 0);
   expect(await layout(page)).toEqual(before);
+  await assertNoOverflow(page);
+});
+
+test('锁定只禁用双指缩放，加减按钮仍可用，换书和重启后可解锁', async ({ page }) => {
+  const file = path.join(directory, '锁定.pdf'), text = path.join(directory, '锁定.txt');
+  await fs.writeFile(file, makePdf());
+  await fs.writeFile(text, novel());
+  await open(page, file);
+  const sheet = page.locator('[data-pdf-page="0"]');
+  await expect(sheet.locator('.textLayer')).toContainText('你好');
+  const rect = (await sheet.boundingBox())!;
+  const x = rect.x + rect.width / 2, y = rect.y + 180;
+  const lock = page.getByRole('button', { name: '锁定双指缩放' });
+  const unlock = page.getByRole('button', { name: '解锁双指缩放' });
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await lock.tap();
+  await expect(unlock).toHaveAttribute('aria-pressed', 'true');
+  const before = await layout(page);
+  await pinch(page, x, y, 50, 80);
+  await expect(page.locator('.pdf-pages')).toHaveCSS('transform', 'none');
+  expect((await sheet.boundingBox())!.width).toBe(rect.width);
+  expect(await layout(page)).toEqual(before);
+  await tools(page);
+  const adjust = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).tap();
+  await adjust('缩小页面');
+  await expect.poll(async () => (await sheet.boundingBox())!.width).toBeCloseTo(rect.width * 0.9, 0);
+  await adjust('放大页面');
+  await expect.poll(async () => (await sheet.boundingBox())!.width).toBeCloseTo(rect.width, 0);
+  const close = page.getByRole('button', { name: '收起阅读工具' });
+  if (await close.isVisible()) await close.tap();
+  await open(page, text);
+  await expect(page.locator('.reader-page')).toHaveCSS('font-size', '20px');
+  await page.reload();
+  await expect(unlock).toHaveAttribute('aria-pressed', 'true');
+  const article = page.locator('.reader-page');
+  await expect(article).toHaveCSS('font-size', '20px');
+  await pinch(page, x, y, 50, 75);
+  await expect(article).toHaveCSS('font-size', '20px');
+  await tools(page);
+  await adjust('放大字号');
+  await expect(article).toHaveCSS('font-size', '22px');
+  if (await close.isVisible()) await close.tap();
+  await unlock.tap();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await pinch(page, x, y, 50, 75);
+  await expect(article).toHaveCSS('font-size', '32px');
   await assertNoOverflow(page);
 });
 

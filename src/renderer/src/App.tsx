@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FONT, PDF_ZOOM, DEFAULT_PREFERENCES, FORMAT_LABEL, type Anchor, type ReaderDocument, type OpenResult, type LibraryEntry, type Preferences, type TimerSnapshot, type ManageCommand, type BatchProgress } from '../../shared/types';
 import { blockAt } from '../../core/position';
 import { Reader, type ReaderHandle } from './Reader';
+import { PinchLocked } from './useDocumentPinch';
 import { Sidebar, type SidebarTab } from './Sidebar';
 import { Timer } from './Timer';
 import { Settings } from './Settings';
@@ -13,7 +14,12 @@ const PdfReader = lazy(() => import('./PdfReader').then((module) => ({ default: 
 function BookIcon({ large = false }: { large?: boolean }) {
   return <svg width={large ? 72 : 25} height={large ? 72 : 25} viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 12C18 8 10 8 5 10v28c6-2 13-2 19 2 6-4 13-4 19-2V10c-5-2-13-2-19 2Zm0 0v28" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><path d="M11 17c3-.6 5-.3 8 1m-8 6c3-.6 5-.3 8 1m10-7c3-1.3 5-1.6 8-1m-8 8c3-1.3 5-1.6 8-1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
+const pinchLockKey = 'jian-reader.pinchLocked';
 export function App() {
+  const [pinchLocked, setPinchLocked] = useState(() => {
+    try { return !!window.reader.platform && localStorage.getItem(pinchLockKey) === 'true'; }
+    catch { return false; }
+  });
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const nativeBack = useRef<() => void>(() => {});
   const [focusMode, setFocusMode] = useState(false), [batchProgress, setBatchProgress] = useState<BatchProgress>();
@@ -128,6 +134,13 @@ export function App() {
     if (!closing.current) saveTimer.current = setTimeout(() => { void saveRef.current(false); }, 500);
   };
   const toggleSidebar = () => { reader.current?.capture(); void persistPreferences({ sidebarVisible: !preferencesRef.current.sidebarVisible }); };
+  const togglePinchLock = () => {
+    const locked = !pinchLocked;
+    setPinchLocked(locked);
+    notify(locked ? '已锁定双指缩放，仍可使用加减按钮' : '已开启双指缩放');
+    try { localStorage.setItem(pinchLockKey, String(locked)); }
+    catch { setWarning('双指缩放设置仅在本次使用时有效。'); }
+  };
   const changeSize = (delta: number) => {
     const nextAnchor = reader.current?.capture() || current.current.anchor;
     if (current.current.book?.format === 'pdf') {
@@ -221,6 +234,7 @@ export function App() {
     void save().then(() => window.reader.minimize?.());
   };
   const pdf = book?.format === 'pdf', busy = loading || pdfBusy;
+  const lockLabel = pinchLocked ? '解锁双指缩放' : '锁定双指缩放';
   const progress = book?.length ? Math.min(100, Math.round(anchor.offset / Math.max(1, book.length - 1) * 100)) : 0;
   const theme = preferences.theme === 'system' ? systemDark ? 'dark' : 'light' : preferences.theme;
   return <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`} data-theme={theme} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => { event.preventDefault(); if (event.dataTransfer.files.length) void dropFiles(Array.from(event.dataTransfer.files)); else setMessage('请拖入本地文件，不支持文本或 URL。'); }}>
@@ -234,6 +248,14 @@ export function App() {
           <output aria-label={pdf ? '页面缩放比例' : '当前字号'}>{pdf ? `${Math.round(preferences.pdfScale * 100)}%` : fontSize}</output>
           <button aria-label={pdf ? '放大页面' : '放大字号'} title={pdf ? '放大页面' : '放大字号'} disabled={!ready || (pdf ? preferences.pdfScale >= PDF_ZOOM.max : fontSize >= FONT.max)} onClick={() => changeSize(FONT.step)}>{pdf ? '+' : <>A<span>+</span></>}</button>
         </div>
+        {window.reader.platform && <button className={`icon-button pinch-lock ${pinchLocked ? 'selected' : ''}`}
+          aria-label={lockLabel} title={lockLabel} aria-pressed={pinchLocked} onClick={togglePinchLock}>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="12" rx="2.5" />
+            <path d={pinchLocked ? 'M7 10V7a5 5 0 0 1 10 0v3' : 'M7 10V7a5 5 0 0 1 10 0'} />
+            <path d="M12 15v2" />
+          </svg>
+        </button>}
         <button className="icon-button bookmark-toolbar" aria-label="添加书签" title="添加书签 (Ctrl+D)" disabled={!book || book.empty || busy} onClick={() => void addBookmark()}><svg width="19" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M9 9h6M12 6v6" stroke="currentColor" strokeWidth="1.4" /></svg></button>
         <button className="open-button" aria-label="打开文件" disabled={!ready} onClick={() => void open()} title="打开电子书 (Ctrl+O)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2M3 7v12h16l3-9H7l-4 9" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg><span>打开文件</span></button>
         <Timer initial={timer} onError={setWarning} />
@@ -256,11 +278,13 @@ export function App() {
     <div className="workspace">
       {preferences.sidebarVisible && !focusMode && <><button className="sidebar-scrim" aria-label="收起阅读菜单" onClick={toggleSidebar} /><Sidebar library={library} book={book} tab={tab} onTab={setTab} loading={busy || managing} chaptersEnabled={preferences.txtChapters} onRemove={(id) => setConfirmation({ action: 'remove', fileId: id })} onRelocate={(id) => void relocate(id)} onOpen={(id) => void open(id)} onJump={jump} onAddBookmark={() => void addBookmark()} onRemoveBookmark={(id) => void removeBookmark(id)} /></>}
       <main className="main-content" aria-busy={busy}>
+        <PinchLocked.Provider value={pinchLocked}>
         {book && !book.empty ? pdf ? <Suspense fallback={<div className="pdf-opening">正在准备 PDF…</div>}><PdfReader key={`${book.id}:${documentKey}`} ref={reader} document={book} scale={preferences.pdfScale} mode={preferences.pdfMode} onZoom={pdfScale => void persistPreferences({ pdfScale, pdfMode: 'manual' })} matches={matches} onOutline={(toc) => setBook((current) => current && ({ ...current, toc }))} onPosition={position} onReady={pdfReady} onLoaded={() => setPdfBusy(false)} onError={(text) => { setPdfBusy(false); setMessage(text); }} /></Suspense> : <Reader key={`${book.id}:${documentKey}`} ref={reader} document={book} fontSize={fontSize} onSizeChange={changeSize} preferences={preferences} matches={matches} onLink={jump} onPosition={position} /> : <div className="welcome">
           <div className="welcome-art"><div className="art-orbit" /><BookIcon large /><span className="art-dot" /></div><div className="eyebrow">把时间留给阅读</div>
           <h1>{book?.empty ? '这一页，还是空白' : '好故事，从这里翻开'}</h1><p>{book?.empty ? '这个文件没有可阅读的内容。换一份文字，继续阅读。' : '打开一本本地电子书，让文字慢慢铺开。'}<br />{!book?.empty && '下次回来，依然是你读到的那一页。'}</p>
           <button className="primary-button" disabled={!ready} onClick={() => void open()}>打开电子书 <span aria-hidden="true">↗</span></button><div className="welcome-hint">{FORMAT_LABEL}<span> / </span> 仅在本地读取</div>
         </div>}
+        </PinchLocked.Provider>
         {busy && <div className="loading-overlay" role="status"><span className="spinner" /><span>正在打开电子书…</span></div>}
       </main>
     </div>

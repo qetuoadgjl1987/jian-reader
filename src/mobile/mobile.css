@@ -1,8 +1,11 @@
 html, body, #root { height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none; }
 body { -webkit-tap-highlight-color:transparent; }
-.app-shell { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.app-shell { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:pan-x pan-y; }
 button,select,summary,a { touch-action:manipulation; }
-.app-shell { touch-action:pan-x pan-y; }
+.toolbar .pinch-lock { width:44px;min-width:44px; }
+.toolbar .pinch-lock.selected { color:#fff;background:#42654e; }
+.toolbar .font-control output { min-width:3.6em; }
+@media(max-width:399px) { .toolbar .brand { display:none; } }
 .reader-viewport { -webkit-overflow-scrolling:touch;touch-action:pan-y; }
 .pdf-viewport { touch-action:pan-x pan-y; }
 button,.icon-button,.font-control button,.bookmark-delete,.search-bar button { min-height:44px; }
