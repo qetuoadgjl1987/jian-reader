@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { Buffer } from 'buffer';
+import { limitError, readChunks } from './chunks';
 import { createHash } from './crypto';
 
 interface NativeFile { token: string; name: string; size: number; identity: string }
@@ -15,7 +15,7 @@ export const isAndroid = Capacitor.getPlatform() === 'android';
 export interface SourceFile { name: string; size: number; identity: string; read(limit: number, cancelled: () => boolean): Promise<Uint8Array>; release(): Promise<void> }
 export function sourceFromFile(file: File): SourceFile {
   return { name: file.name, size: file.size, identity: `${file.name}:${file.size}:${file.lastModified}`, read: async (limit, cancelled) => {
-    if (file.size > limit) throw new Error('文件超过移动端读取限额。');
+    if (file.size > limit) throw limitError(limit);
     const bytes = new Uint8Array(await file.arrayBuffer()); if (cancelled()) throw new Error('导入已取消。'); return bytes;
   }, release: async () => {} };
 }
@@ -33,16 +33,8 @@ export async function pick(mode: 'books' | 'backup' | 'relocate'): Promise<Sourc
   const result = await Native.pick({ mode });
   return (result.files || []).map((file): SourceFile => ({ ...file,
     async read(limit, cancelled) {
-      if (file.size > limit) throw new Error('文件超过移动端读取限额。');
-      const chunks: Uint8Array[] = []; let size = 0;
-      while (true) {
-        if (cancelled()) throw new Error('导入已取消。');
-        const part = await Native.readPart({ token: file.token, offset: size, length: 262144 });
-        const bytes = Buffer.from(part.data, 'base64'); size += bytes.length;
-        if (size > limit) throw new Error('文件超过移动端读取限额。'); chunks.push(bytes);
-        if (part.done) break;
-      }
-      const all = new Uint8Array(size); let at = 0; for (const chunk of chunks) { all.set(chunk, at); at += chunk.length; } return all;
+      return readChunks(file.size, limit, cancelled,
+        (offset, length) => Native.readPart({ token: file.token, offset, length }));
     }, release: () => Native.release({ token: file.token })
   }));
 }

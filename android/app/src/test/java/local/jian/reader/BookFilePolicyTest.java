@@ -4,6 +4,11 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class BookFilePolicyTest {
+    @Test public void largePdfCanCrossOldLimitAndProbeEofAtNewLimit() {
+        assertTrue(BookFilePolicy.readAllowed(67108864L, 67108864, 262144));
+        assertTrue(BookFilePolicy.readAllowed(268435456L, 268435456, 1));
+        assertFalse(BookFilePolicy.readAllowed(268435457L, 268435457, 1));
+    }
     @Test public void bridgeOffsetsAcceptBothAndroidIntegerTypesAcrossChunks() {
         Object[] offsets = { Integer.valueOf(0), Integer.valueOf(262144), Long.valueOf(524288) };
         long expected = 0;

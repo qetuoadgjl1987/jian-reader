@@ -71,6 +71,23 @@ test('九种格式在实际 Web Worker 中导入，中文、图片和 PDF 字体
   await assertNoOverflow(page);
 });
 
+test('超过旧 64 MiB 上限的 PDF 可导入，删除源文件后仍能从私有副本重新打开', async ({ page }) => {
+  const filename = path.join(directory, '大文件.pdf');
+  const sample = makePdf();
+  const xref = sample.indexOf('xref\n');
+  const padding = 65 * 1024 ** 2;
+  const trailer = sample.subarray(xref).toString().replace(`startxref\n${xref}`, `startxref\n${xref + padding}`);
+  await fs.writeFile(filename, sample.subarray(0, xref));
+  await fs.appendFile(filename, Buffer.alloc(padding, 32));
+  await fs.appendFile(filename, trailer);
+  await open(page, filename);
+  await expect(page.locator('.textLayer').first()).toContainText('Reading page 1');
+  await fs.unlink(filename);
+  await page.reload();
+  await expect(page.locator('.textLayer').first()).toContainText('你好');
+  await expect(page.locator('.status-left')).toContainText('3 页');
+});
+
 test('全文搜索未挂载区域、专注退出和专注时的提醒弹窗', async ({ page }) => {
   const filename = path.join(directory, '搜索.docx'); await fs.writeFile(filename, makeDocx()); await open(page, filename);
   await tools(page); await page.getByRole('button', { name: '书内搜索', exact: true }).click(); await page.getByLabel('书内搜索关键词').fill('文档第0599段'); await expect(page.getByLabel('搜索结果数量')).toHaveText('1 / 1'); await expect(page.locator('mark.search-hit')).toBeInViewport(); await page.getByRole('button', { name: '关闭搜索' }).click();

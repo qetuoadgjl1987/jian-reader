@@ -5,6 +5,30 @@ import type { promises as NodeFS } from 'node:fs';
 import { promises as mobileFS, listFiles } from '../../src/mobile/fs';
 import { createHash, randomBytes, randomUUID } from '../../src/mobile/crypto';
 import { StateStore, defaults, validateState } from '../../src/main/store';
+import { readChunks } from '../../src/mobile/chunks';
+
+it('原生文件大小缺失或不准确时仍按实际字节顺序读取，并在限额处探测 EOF', async () => {
+  const source = Buffer.alloc(2 * 262144, 42);
+  source[262144] = 66;
+  for (const declared of [-1, 12, source.length]) {
+    const reads: number[][] = [];
+    const result = await readChunks(declared, source.length, () => false, async (offset, length) => {
+      reads.push([offset, length]);
+      const part = source.subarray(offset, offset + length);
+      return { data: part.toString('base64'), done: part.length < length };
+    });
+    expect(reads).toEqual([[0, 262144], [262144, 262144], [524288, 1]]);
+    expect(source.equals(result)).toBe(true);
+  }
+});
+
+it('超限、取消及没有进展的文件读取不会继续分配或无限重试', async () => {
+  const unexpected = async () => { throw new Error('不应发起读取'); };
+  await expect(readChunks(257 * 1024 ** 2, 256 * 1024 ** 2, () => false, unexpected)).rejects.toThrow('256 MiB');
+  await expect(readChunks(1, 2, () => true, unexpected)).rejects.toThrow('导入已取消');
+  await expect(readChunks(-1, 2, () => false, async () => ({ data: 'YWJj', done: true }))).rejects.toThrow('限额');
+  await expect(readChunks(-1, 2, () => false, async () => ({ data: '', done: false }))).rejects.toThrow('分段读取异常');
+});
 
 beforeAll(() => { Object.assign(globalThis, { indexedDB }); });
 beforeEach(async () => { for (const key of await listFiles()) await mobileFS.unlink(String(key)); });

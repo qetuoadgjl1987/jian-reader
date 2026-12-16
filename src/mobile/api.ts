@@ -13,7 +13,7 @@ import { promises as fs } from './fs';
 import { createHash } from './crypto';
 import { pick, sourceFromFile, sourcePath, exportData, fullscreen, isAndroid, type SourceFile } from './native';
 
-export const mobileLimit = (format: BookFormat) => (['md', 'html'].includes(format) ? 8 : ['doc', 'rtf'].includes(format) ? 16 : format === 'pdf' ? 64 : 32) * 1024 ** 2;
+export const mobileLimit = (format: BookFormat) => (['md', 'html'].includes(format) ? 8 : ['doc', 'rtf'].includes(format) ? 16 : format === 'pdf' ? 256 : 32) * 1024 ** 2;
 const formatOf = (name: string): BookFormat => { const extension = name.split('.').at(-1)?.toLowerCase(); const format = extension === 'markdown' ? 'md' : extension === 'htm' ? 'html' : extension; if (!(BOOK_FORMATS as readonly string[]).includes(format || '')) throw new Error(`请选择 ${FORMAT_LABEL} 文件。`); return format as BookFormat; };
 const subscribers = <T>() => { const listeners = new Set<(value: T) => void>(); return { emit(value: T) { for (const callback of listeners) callback(value); }, on(callback: (value: T) => void) { listeners.add(callback); return () => { listeners.delete(callback); }; } }; };
 const cancelled: OpenResult = { status: 'cancelled' };
@@ -53,7 +53,7 @@ export async function createMobileAPI(): Promise<DesktopAPI> {
       const copy = bytes.slice(); worker.postMessage({ bytes: copy, format, encoding }, [copy.buffer]);
     });
   };
-  const openBytes = async (filename: string, bytes: Uint8Array, options: { previous?: FileRecord; active?: boolean; preview?: boolean; encoding?: TxtEncoding; relocate?: boolean } = {}): Promise<OpenResult> => {
+  const openBytes = async (filename: string, bytes: Uint8Array, options: { previous?: FileRecord; active?: boolean; preview?: boolean; encoding?: TxtEncoding; relocate?: boolean; storedHash?: string } = {}): Promise<OpenResult> => {
     const token = ++revision; stopParse?.();
     try {
       const format = formatOf(filename); if (bytes.length > mobileLimit(format)) throw new Error(`${format.toUpperCase()} 超过移动端 ${mobileLimit(format) / 1024 ** 2} MiB 限额。`);
@@ -72,7 +72,7 @@ export async function createMobileAPI(): Promise<DesktopAPI> {
       if (previous && (changed || options.relocate || options.encoding)) await store.backup();
       if (token !== revision) return { status: 'stale' };
       const record: FileRecord = { id, path: filename, size: bytes.length, mtimeMs: 0, length: document.length, anchor, readAt: options.active === false ? previous?.readAt || 0 : Date.now(), format, title: parsed.title, bookmarks: structuredClone(previous?.bookmarks || []), fingerprint, contentVersion: parsed.contentVersion, recovery, mobileContent: rawHash, ...(format === 'txt' ? { txtEncoding: document.txtEncoding } : {}) };
-      await fs.writeFile(`/content/${rawHash}`, bytes);
+      if (options.storedHash !== rawHash) await fs.writeFile(`/content/${rawHash}`, bytes);
       if (token !== revision) return { status: 'stale' };
       const oldRecord = store.state.files[id], oldRecent = store.state.recent;
       store.opened(record, options.active !== false);
@@ -84,7 +84,7 @@ export async function createMobileAPI(): Promise<DesktopAPI> {
     const record = store.record(id);
     if (!record) return { status: 'error', message: '书库中找不到这本书。' };
     if (record.needsVerification || !record.mobileContent) return { status: 'error', message: '请使用书库“定位文件”选择并核对原始电子书。' };
-    try { return await openBytes(record.path, await fs.readFile(`/content/${record.mobileContent}`)); }
+    try { return await openBytes(record.path, await fs.readFile(`/content/${record.mobileContent}`), { storedHash: record.mobileContent }); }
     catch { return { status: 'error', message: '应用内副本不可用，请使用“定位文件”重新导入。' }; }
   };
   const queue = new ImportQueue(async (filename, active) => {

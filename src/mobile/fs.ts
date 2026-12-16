@@ -19,12 +19,17 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
   });
 }
 export async function readFile(filename: string, _encoding?: unknown): Promise<any> {
-  return transaction('readonly', (store, set, fail) => { const request = store.get(filename); request.onsuccess = () => request.result === undefined ? fail(error('ENOENT')) : set(request.result); });
+  const value = await transaction<StoredFile | Blob>('readonly', (store, set, fail) => { const request = store.get(filename); request.onsuccess = () => request.result === undefined ? fail(error('ENOENT')) : set(request.result); });
+  return value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : value;
 }
 export async function writeFile(filename: string, data: StoredFile, options?: unknown) {
+  // Large binary values travel through IndexedDB's Blob storage rather than
+  // serializing an entire PDF into a single WebView IPC message.
+  const value = data instanceof Uint8Array && data.byteLength > 32 * 1024 ** 2 && data.buffer instanceof ArrayBuffer
+    ? new Blob([new Uint8Array(data.buffer, data.byteOffset, data.byteLength)]) : data;
   return transaction<void>('readwrite', (store, _set, fail) => {
     const exclusive = !!options && typeof options === 'object' && (options as { flag?: string }).flag === 'wx';
-    const request = store.getKey(filename); request.onsuccess = () => { if (exclusive && request.result !== undefined) fail(error('EEXIST')); else store.put(data, filename); };
+    const request = store.getKey(filename); request.onsuccess = () => { if (exclusive && request.result !== undefined) fail(error('EEXIST')); else store.put(value, filename); };
   });
 }
 export async function rename(from: string, to: string) {

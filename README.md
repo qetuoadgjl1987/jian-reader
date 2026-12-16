@@ -1,6 +1,6 @@
 # 简读 · 本地电子书阅读器
 
-支持 Windows 和 Android 手机 / 平板的本地阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前源码版本 **1.4.1**，修复 Android 选择文件后提示“无效的分段读取请求”的问题。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.4 验收记录](docs/验收记录-1.4.md)。
+支持 Windows 和 Android 手机 / 平板的本地阅读器，支持 TXT、EPUB、PDF、DOCX、DOC、Markdown、RTF、ODT 和 HTML。当前源码版本 **1.4.2**，修复 Android 选择文件后提示“无效的分段读取请求”的问题，并将移动端 PDF 上限提高到 256 MiB。需求与实现见 [产品设计](docs/产品设计.md)、[技术方案](docs/技术方案.md) 和 [1.4 验收记录](docs/验收记录-1.4.md)。
 
 ## 开始阅读
 
@@ -8,11 +8,11 @@ Windows 已发布版本：**1.4.0**。从 [GitHub Releases](https://github.com/q
 
 发布附件中的 `SHA256SUMS.txt` 用于校验 Windows 和 Android 安装包。下载后可在 PowerShell 运行 `Get-FileHash .\JianReader-1.4.0-Setup.exe -Algorithm SHA256`，与文件中记录的值比对。
 
-本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.1-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
+本地执行 `npm run dist` 后，可运行 `release/JianReader-1.4.2-Setup.exe` 安装，或直接运行 `release/win-unpacked/简读.exe`。
 
 ### Android 手机与平板
 
-Android 已发布版本：**1.4.0**。该版在部分设备上选择文件后会提示“无效的分段读取请求”。本地修复版为 `release/JianReader-1.4.1-Android.apk`，用原签名密钥构建后可直接覆盖安装，无需卸载或清空书库。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
+Android 已发布版本：**1.4.0**。该版在部分设备上选择文件后会提示“无效的分段读取请求”。本地修复版为 `release/JianReader-1.4.2-Android.apk`，用原签名密钥构建后可直接覆盖安装，无需卸载或清空书库。支持 Android 7.0 及以上，需较新的 Android System WebView（Chromium 109 或以上）。
 
 历史附件为 [Android 1.4.0 APK](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk) 和 [APK SHA-256](https://github.com/qetuoadgjl1987/jian-reader/releases/download/v1.4.0/JianReader-1.4.0-Android.apk.sha256)。下载后可运行 `Get-FileHash .\JianReader-1.4.0-Android.apk -Algorithm SHA256`，与校验文件比对。
 
@@ -20,9 +20,9 @@ Android 已发布版本：**1.4.0**。该版在部分设备上选择文件后会
 
 使用系统文件选择器导入，成功后在应用私有存储保留副本，移走原文件仍可从书库继续阅读。移除清理应用内副本，原文件不变；卸载 / 清除应用数据会清除书库，换设备前导出 JSON 阅读数据并另存原书。JSON 可在 Windows 和 Android 之间迁移，原书需重新定位核对。Markdown / HTML 的独立图片文件未获单文件授权，不读取相邻图片并显示提示；可使用内嵌图片的 EPUB / DOCX / ODT。
 
-移动端单文件上限：Markdown / HTML 8 MiB、DOC / RTF 16 MiB、TXT / EPUB / DOCX / ODT 32 MiB、PDF 64 MiB。通知权限在设置提醒时请求；后台提醒可能因系统省电、强制停止或通知设置延迟，返回应用时补检。进程重启后阅读计时暂停，保留已保存累计值。
+移动端单文件上限：Markdown / HTML 8 MiB、DOC / RTF 16 MiB、TXT / EPUB / DOCX / ODT 32 MiB、PDF 256 MiB。通知权限在设置提醒时请求；后台提醒可能因系统省电、强制停止或通知设置延迟，返回应用时补检。进程重启后阅读计时暂停，保留已保存累计值。
 
-1.4.1 已在 Android 16 平板上验证覆盖安装、系统文件选择和 PDF 导入。其他设备、后台通知和系统返回手势仍需另行验证。1.4.0 发布时的验证范围见验收记录。
+1.4.2 已在 Android 16 平板上验证覆盖安装、系统文件选择、88.2 MiB PDF 导入和冷启动恢复。其他设备、后台通知和系统返回手势仍需另行验证。1.4.0 发布时的验证范围见验收记录。
 
 点击右上角“打开文件”或按 `Ctrl+O`，选择本地电子书（可多选，最多 100 个），也可拖入本地文件。首个成功文件展示，其余加入书库；逐项结果可展开查看，支持取消剩余任务：
 
